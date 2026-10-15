@@ -63,8 +63,10 @@ class BananaController extends Controller
         ]);
 
         $top3_cultivars = $aiOutput['top3_cultivars'] ?? [];
+        $rejection_reason = $aiOutput['rejection_reason'] ?? null;
+        $is_banana = $aiOutput['is_banana'] ?? ($aiOutput['cultivar_name'] !== 'Bukan Buah Pisang');
 
-        return view('result', compact('classification', 'top3_cultivars'));
+        return view('result', compact('classification', 'top3_cultivars', 'rejection_reason', 'is_banana'));
     }
 
     public function history(Request $request)
@@ -79,7 +81,12 @@ class BananaController extends Controller
         // Filter berdasarkan Tingkat Kematangan (Stage)
         if ($request->filled('stage')) {
             $stage = (int) $request->stage;
-            if ($stage == 1) {
+            if ($stage === 0) {
+                $query->where(function ($q) {
+                    $q->where('ripeness_stage', 0)
+                        ->orWhere('cultivar_name', 'Bukan Buah Pisang');
+                });
+            } elseif ($stage == 1) {
                 $query->whereIn('ripeness_stage', [1, 2]);
             } elseif ($stage == 3) {
                 $query->whereIn('ripeness_stage', [3, 4]);

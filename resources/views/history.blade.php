@@ -80,6 +80,7 @@
                     <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Kematangan</label>
                     <select name="stage" class="w-full text-xs font-semibold px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition">
                         <option value="">Semua Tahapan</option>
+                        <option value="0" {{ request('stage') === '0' ? 'selected' : '' }}>🚫 Bukan Pisang (Non-Banana)</option>
                         <option value="1" {{ request('stage') == '1' ? 'selected' : '' }}>🟢 Mentah (Tahap 1-2)</option>
                         <option value="3" {{ request('stage') == '3' ? 'selected' : '' }}>🟡 ½ Matang (Tahap 3-4)</option>
                         <option value="5" {{ request('stage') == '5' ? 'selected' : '' }}>🍌 Matang (Tahap 5-6)</option>
@@ -152,7 +153,10 @@
                                 $conf = ($item->confidence_score ?? 0) * 100;
                                 $stg = $item->ripeness_stage ?? 1;
 
-                                if ($stg <= 2) {
+                                if ($item->cultivar_name === 'Bukan Buah Pisang' || $stg == 0) {
+                                    $stgBadge = 'bg-rose-50 text-rose-800 border-rose-200';
+                                    $stgIcon = '🚫 Non-Banana';
+                                } elseif ($stg <= 2) {
                                     $stgBadge = 'bg-emerald-50 text-emerald-800 border-emerald-200';
                                     $stgIcon = '🟢 Mentah';
                                 } elseif ($stg <= 4) {
