@@ -1,35 +1,40 @@
 @extends('layouts.app')
 
-@section('title', 'Hasil Analisis - ' . $classification->cultivar_name . ' - BanaScan AI')
+@section('title', 'Hasil Analisis - ' . $classification->cultivar_name . ' - Banana Classification')
 
 @section('content')
-<div class="max-w-4xl mx-auto space-y-6">
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
 
     <!-- Top Action Bar & Breadcrumbs -->
-    <div class="flex flex-wrap items-center justify-between gap-4 pb-2">
+    <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-            <a href="{{ route('home') }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-emerald-700 transition">
+            <a href="{{ route('home') }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-skybrand-600 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
                 </svg>
-                <span>Kembali ke Pengujian</span>
+                <span>Kembali ke Uji Sampel</span>
             </a>
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
-                Laporan Hasil Klasifikasi Mutu
-            </h1>
+            <div class="flex items-center gap-3 mt-1.5">
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                    Laporan Hasil Klasifikasi Pisang
+                </h1>
+                <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                    ID #{{ str_pad($classification->id, 4, '0', STR_PAD_LEFT) }}
+                </span>
+            </div>
         </div>
 
         <div class="flex items-center gap-2">
             <button type="button" onclick="window.print()" 
-                    class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200/80 shadow-xs transition">
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold border border-slate-200 shadow-xs transition">
                 <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
                 </svg>
                 <span>Cetak / PDF</span>
             </button>
             <a href="{{ route('history') }}" 
-               class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition">
-                📋 Rekap Riwayat
+               class="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-slate-950 text-white text-xs font-bold hover:bg-slate-800 transition shadow-xs">
+                <span>Rekap Riwayat</span>
             </a>
         </div>
     </div>
@@ -37,260 +42,228 @@
     @php
         $isNonBanana = ($classification->cultivar_name === 'Bukan Buah Pisang') || ($classification->ripeness_stage == 0);
         $lab = is_array($classification->cie_lab_data) ? $classification->cie_lab_data : (json_decode($classification->cie_lab_data ?? '[]', true) ?: []);
+        $lVal = floatval($lab['L'] ?? 0);
+        $aVal = floatval($lab['a'] ?? 0);
+        $bVal = floatval($lab['b'] ?? 0);
+        
+        // Approximate Lab to RGB
+        $y = ($lVal + 16) / 116;
+        $x = $aVal / 500 + $y;
+        $z = $y - $bVal / 200;
+        $x = 0.95047 * (($x ** 3 > 0.008856) ? $x ** 3 : ($x - 16/116) / 7.787);
+        $y = 1.00000 * (($y ** 3 > 0.008856) ? $y ** 3 : ($y - 16/116) / 7.787);
+        $z = 1.08883 * (($z ** 3 > 0.008856) ? $z ** 3 : ($z - 16/116) / 7.787);
+        $r = max(0, min(255, round((3.2406 * $x - 1.5372 * $y - 0.4986 * $z) * 255)));
+        $g = max(0, min(255, round((-0.9689 * $x + 1.8758 * $y + 0.0415 * $z) * 255)));
+        $b = max(0, min(255, round((0.0557 * $x - 0.2040 * $y + 1.0570 * $z) * 255)));
+        $swatchHex = sprintf("#%02x%02x%02x", $r, $g, $b);
     @endphp
 
     @if($isNonBanana)
-        <!-- ================= NON-BANANA / OOD DETECTED VIEW ================= -->
+        <!-- ================= NON-BANANA DETECTED VIEW ================= -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <!-- Left Column: Image Sample Card (5 Cols) -->
-            <div class="lg:col-span-5 bg-white rounded-3xl p-6 shadow-xl shadow-slate-200/60 border border-rose-100 flex flex-col justify-between space-y-4">
-                <div>
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Citra Sampel Diuji</span>
-                        <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200">
-                            ID: #{{ str_pad($classification->id, 4, '0', STR_PAD_LEFT) }}
+            <div class="lg:col-span-5 bg-white rounded-3xl p-6 shadow-sm border border-rose-200 space-y-4">
+                <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">Citra Sampel Diuji</span>
+                <div class="relative rounded-2xl overflow-hidden border border-rose-200 bg-slate-950 aspect-square">
+                    <img src="{{ asset('storage/' . $classification->image_path) }}" alt="Sampel Non-Pisang" class="w-full h-full object-cover">
+                    <div class="absolute inset-0 bg-rose-950/20 flex items-center justify-center">
+                        <span class="px-4 py-2 rounded-full bg-rose-600 text-white font-bold text-xs uppercase tracking-wider shadow-lg">
+                            🚫 Objek Ditolak (Non-Banana)
                         </span>
                     </div>
-                    
-                    <div class="relative rounded-2xl overflow-hidden border border-rose-200 group bg-slate-900 aspect-square">
-                        <img src="{{ asset('storage/' . $classification->image_path) }}" 
-                             alt="Citra Non-Pisang" 
-                             class="w-full h-full object-cover">
-                        <div class="absolute inset-0 bg-rose-950/20 flex items-center justify-center">
-                            <div class="bg-rose-600/90 backdrop-blur-xs text-white px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-lg">
-                                <span>🚫</span>
-                                <span>Bukan Pisang</span>
-                            </div>
-                        </div>
-                        <div class="absolute bottom-3 left-3 right-3 bg-slate-900/80 backdrop-blur-xs px-3 py-2 rounded-xl text-white text-[11px] flex items-center justify-between">
-                            <span>Waktu Uji:</span>
-                            <strong class="font-semibold">{{ $classification->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') ?? 'Baru Saja' }} WIB</strong>
-                        </div>
-                    </div>
                 </div>
-
-                <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <span>Filter: <strong>Morfologi & Gamut OOD</strong></span>
-                    <span>Status: <strong class="text-rose-600">Ditolak Otomatis</strong></span>
+                <div class="text-xs text-slate-500 flex items-center justify-between pt-2 border-t border-slate-100">
+                    <span>Waktu Pengujian:</span>
+                    <strong class="font-semibold">{{ $classification->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') ?? 'Baru Saja' }} WIB</strong>
                 </div>
             </div>
 
-            <!-- Right Column: Rejection & Explanation Card (7 Cols) -->
-            <div class="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 shadow-xl shadow-slate-200/60 border border-rose-100 space-y-5">
-                
-                <div class="space-y-2">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-xs font-bold text-rose-500 uppercase tracking-wider">Hasil Verifikasi Objek AI</span>
-                        <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
-                            <span>Status: Non-Banana (OOD)</span>
-                        </span>
-                    </div>
-
-                    <div class="flex items-center gap-3">
-                        <div class="text-4xl">🚫</div>
-                        <div>
-                            <h2 class="text-2xl sm:text-3xl font-black text-rose-950 tracking-tight">
-                                Bukan Buah Pisang
-                            </h2>
-                            <p class="text-xs text-slate-500 mt-0.5">Objek teridentifikasi di luar cakupan dataset 12 varietas pisang</p>
-                        </div>
-                    </div>
+            <div class="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-rose-200 space-y-5">
+                <div class="space-y-1">
+                    <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">
+                        Out-of-Distribution (OOD)
+                    </span>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                        Bukan Buah Pisang
+                    </h2>
+                    <p class="text-xs text-slate-500">Citra tidak sesuai dengan distribusi spektrum dan morfologi 12 varietas pisang.</p>
                 </div>
 
-                <!-- Rejection Explanation Alert Box -->
-                <div class="p-4 rounded-2xl bg-rose-50/80 border border-rose-200/80 space-y-2">
-                    <div class="flex items-center gap-2 text-rose-900 font-extrabold text-xs">
-                        <span>⚠️</span>
-                        <span>Alasan Penolakan Sistem:</span>
-                    </div>
-                    <p class="text-xs text-rose-900/90 leading-relaxed">
-                        {{ $rejection_reason ?? $classification->recommendation ?? 'Citra tidak memenuhi kriteria bentuk memanjang, sudut kelengkungan, atau spektrum warna pigmen klorofil/karotenoid khas buah pisang.' }}
+                <div class="p-4 rounded-2xl bg-rose-50 border border-rose-100 space-y-1.5">
+                    <strong class="text-xs font-bold text-rose-900 uppercase block">Alasan Penolakan Sistem:</strong>
+                    <p class="text-xs text-rose-800 leading-relaxed">
+                        {{ $rejection_reason ?? $classification->recommendation ?? 'Citra tidak memenuhi kriteria bentuk memanjang atau spektrum pigmen klorofil/karotenoid khas buah pisang.' }}
                     </p>
                 </div>
 
-                <!-- Evaluated Computer Vision Metrics -->
-                <div class="space-y-3 pt-2 border-t border-slate-100">
-                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">Kuantisasi Ruang Warna Citra (CIE L*a*b*)</span>
+                <div class="space-y-2 pt-2 border-t border-slate-100">
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">Kuantisasi Spektrum Terukur (CIE L*a*b*)</span>
                     <div class="grid grid-cols-3 gap-3">
-                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
-                            <span class="text-[11px] text-slate-400 block font-semibold">Lightness (L*)</span>
-                            <span class="text-base font-extrabold text-slate-800 font-mono">{{ $lab['L'] ?? '-' }}</span>
-                            <span class="text-[10px] text-slate-400 block mt-0.5">Kecerahan</span>
+                        <div class="p-3.5 rounded-2xl bg-slate-50 text-center border border-slate-200/80">
+                            <span class="text-[10px] text-slate-400 font-semibold block uppercase">Lightness (L*)</span>
+                            <span class="text-lg font-black text-slate-800 font-mono">{{ $lab['L'] ?? '-' }}</span>
                         </div>
-                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
-                            <span class="text-[11px] text-slate-400 block font-semibold">a* (Green/Red)</span>
-                            <span class="text-base font-extrabold text-slate-800 font-mono">{{ $lab['a'] ?? '-' }}</span>
-                            <span class="text-[10px] text-slate-400 block mt-0.5">Kromatisitas Merah/Hijau</span>
+                        <div class="p-3.5 rounded-2xl bg-slate-50 text-center border border-slate-200/80">
+                            <span class="text-[10px] text-slate-400 font-semibold block uppercase">a* (Hijau/Merah)</span>
+                            <span class="text-lg font-black text-slate-800 font-mono">{{ $lab['a'] ?? '-' }}</span>
                         </div>
-                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
-                            <span class="text-[11px] text-slate-400 block font-semibold">b* (Yellow)</span>
-                            <span class="text-base font-extrabold text-slate-800 font-mono">{{ $lab['b'] ?? '-' }}</span>
-                            <span class="text-[10px] text-slate-400 block mt-0.5">Kromatisitas Kuning/Biru</span>
+                        <div class="p-3.5 rounded-2xl bg-slate-50 text-center border border-slate-200/80">
+                            <span class="text-[10px] text-slate-400 font-semibold block uppercase">b* (Kuning)</span>
+                            <span class="text-lg font-black text-slate-800 font-mono">{{ $lab['b'] ?? '-' }}</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- Tips / Guidance for User -->
-                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs text-slate-600">
-                    <strong class="text-slate-800 flex items-center gap-1.5">
-                        <span>💡</span>
-                        <span>Panduan Pengambilan Gambar yang Tepat:</span>
-                    </strong>
-                    <ul class="list-disc list-inside space-y-1 text-[11px] text-slate-600">
-                        <li>Pastikan objek di dalam foto adalah buah pisang tunggal atau sisir pisang utuh.</li>
-                        <li>Gunakan pencahayaan yang cukup dan hindari pantulan cahaya berlebih (glare).</li>
-                        <li>Posisikan buah pisang di tengah frame agar kontur dan kelengkungannya terlihat jelas.</li>
+                <div class="p-4 rounded-2xl bg-slate-50 text-xs text-slate-600 space-y-1.5">
+                    <strong class="text-slate-800 block font-bold">Panduan Pengambilan Gambar:</strong>
+                    <ul class="list-disc list-inside space-y-1 text-xs text-slate-500">
+                        <li>Pastikan objek foto adalah 1-2 buah pisang tunggal atau sisir pisang utuh.</li>
+                        <li>Gunakan latar belakang bersih dan pencahayaan yang cukup.</li>
+                        <li>Hindari sudut yang terlalu jauh atau terpotong.</li>
                     </ul>
                 </div>
-
             </div>
         </div>
 
     @else
-        <!-- ================= VALID BANANA RESULTS VIEW ================= -->
+        <!-- ================= VALID BANANA IDENTIFICATION VIEW ================= -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-            <!-- Left Column: Image Sample Card (5 Cols) -->
-            <div class="lg:col-span-5 bg-white rounded-3xl p-6 shadow-xl shadow-slate-200/60 border border-slate-100 flex flex-col justify-between space-y-4">
+            <!-- Left: Specimen Photo Card (5 Cols) -->
+            <div class="lg:col-span-5 bg-white rounded-3xl p-6 shadow-sm border border-slate-200/80 flex flex-col justify-between space-y-4">
                 <div>
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Citra Sampel Diuji</span>
-                        <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200">
-                            ID: #{{ str_pad($classification->id, 4, '0', STR_PAD_LEFT) }}
-                        </span>
-                    </div>
-                    
-                    <div class="relative rounded-2xl overflow-hidden border border-slate-200 group bg-slate-900 aspect-square">
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-3">Citra Sampel Diuji</span>
+                    <div class="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-950 aspect-square group">
                         <img src="{{ asset('storage/' . $classification->image_path) }}" 
-                             alt="Citra Sampel Pisang" 
+                             alt="Citra Spesimen" 
                              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
-                        <div class="absolute bottom-3 left-3 right-3 bg-slate-900/75 backdrop-blur-xs px-3 py-2 rounded-xl text-white text-[11px] flex items-center justify-between">
-                            <span>Waktu Uji:</span>
+                        <div class="absolute bottom-3 left-3 right-3 bg-slate-900/80 backdrop-blur-xs px-3 py-1.5 rounded-xl text-white text-xs flex items-center justify-between">
+                            <span class="text-slate-400">Waktu Uji:</span>
                             <strong class="font-semibold">{{ $classification->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') ?? 'Baru Saja' }} WIB</strong>
                         </div>
                     </div>
                 </div>
 
-                <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <span>Ekstraksi: <strong>CIE L*a*b* Standard</strong></span>
-                    <span>Arsitektur: <strong>ResNet50 Deep Learning</strong></span>
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <span>Arsitektur: <strong class="text-slate-800">ResNet-50</strong></span>
+                    <span>Spektrometri: <strong class="text-slate-800">CIE L*a*b*</strong></span>
                 </div>
             </div>
 
-            <!-- Right Column: AI Analysis Card (7 Cols) -->
-            <div class="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 shadow-xl shadow-slate-200/60 border border-slate-100 space-y-5">
+            <!-- Right: Identification Dossier (7 Cols) -->
+            <div class="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-5">
                 
-                <!-- Cultivar & Confidence Section -->
-                <div class="space-y-2">
+                @php
+                    $topConf = !empty($top3_cultivars) ? ($top3_cultivars[0]['confidence'] ?? 0) : (($classification->confidence_score ?? 0) * 100);
+                    $isHighConf = $topConf >= 60;
+                    $isModerateConf = $topConf >= 40 && $topConf < 60;
+                    $isLowConf = $topConf < 40;
+                @endphp
+
+                <div class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Hasil Identifikasi Varietas</span>
+                        <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Hasil Klasifikasi Varietas</span>
                         
-                        @php
-                            $conf = ($classification->confidence_score ?? 0) * 100;
-                            $confBadge = $conf >= 70 ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : ($conf >= 40 ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-slate-100 text-slate-700 border-slate-200');
-                        @endphp
-                        <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold border {{ $confBadge }}">
-                            <span>Akurasi: {{ number_format($conf, 1) }}%</span>
+                        @if($isHighConf)
+                            <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-black bg-electric-500 text-slate-950 shadow-xs">
+                                <span class="w-2 h-2 rounded-full bg-slate-950 animate-pulse"></span>
+                                <span>TERIDENTIFIKASI TINGGI ({{ number_format($topConf, 1) }}%)</span>
+                            </span>
+                        @elseif($isModerateConf)
+                            <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800">
+                                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                                <span>TERIDENTIFIKASI ({{ number_format($topConf, 1) }}%)</span>
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                                <span class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+                                <span>KEYAKINAN AMBIGU ({{ number_format($topConf, 1) }}%)</span>
+                            </span>
+                        @endif
+                    </div>
+
+                    <div>
+                        <span class="text-xs font-semibold {{ $isLowConf ? 'text-amber-700' : 'text-skybrand-600' }} block">
+                            {{ $isLowConf ? 'Kandidat Teratas (Saran: Ambil foto 1-2 buah pisang lebih dekat):' : 'Varietas Pisang Terverifikasi:' }}
                         </span>
+                        <h2 class="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight mt-0.5">
+                            {{ $classification->cultivar_name }}
+                        </h2>
                     </div>
 
-                    <div class="flex items-center gap-3">
-                        <div class="text-3xl">🍌</div>
-                        <div>
-                            <h2 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                                {{ $classification->cultivar_name }}
-                            </h2>
+                    <!-- Dynamic Scientific Assessment -->
+                    @if($isHighConf)
+                        <div class="p-3.5 rounded-2xl bg-skybrand-50 border border-skybrand-100 text-xs text-skybrand-900 leading-relaxed flex items-start gap-2.5">
+                            <span class="text-base leading-none mt-0.5">🔬</span>
+                            <p>
+                                <strong>Hasil Valid:</strong> Karakteristik morfologi dan kromatografi citra cocok secara dominan dengan profil <strong>{{ $classification->cultivar_name }}</strong>.
+                            </p>
                         </div>
-                    </div>
-
-                    <!-- Confidence Progress Bar -->
-                    <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden mt-2">
-                        <div class="h-full rounded-full transition-all duration-500 {{ $conf >= 70 ? 'bg-emerald-500' : ($conf >= 40 ? 'bg-amber-500' : 'bg-slate-400') }}" 
-                             style="width: {{ max(10, min(100, $conf)) }}%"></div>
-                    </div>
+                    @elseif($isModerateConf)
+                        <div class="p-3.5 rounded-2xl bg-sky-50 border border-sky-100 text-xs text-sky-900 leading-relaxed flex items-start gap-2.5">
+                            <span class="text-base leading-none mt-0.5">ℹ️</span>
+                            <p>
+                                <strong>Kesesuaian Cukup:</strong> Fitur morfologi paling mendekati varietas <strong>{{ $classification->cultivar_name }}</strong>.
+                            </p>
+                        </div>
+                    @else
+                        <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
+                            <strong class="font-bold text-amber-900 block">⚠️ Keyakinan Ambigu ({{ number_format($topConf, 1) }}%):</strong>
+                            <p class="leading-relaxed">
+                                Probabilitas kandidat terbagi tipis karena foto menampilkan satu tandan penuh atau jarak terlalu jauh. Disarankan memfoto <strong>1–2 buah pisang dari jarak lebih dekat (close-up)</strong> agar kontur rusuk buah terdeteksi optimal.
+                            </p>
+                        </div>
+                    @endif
                 </div>
 
-                <!-- Top-3 Alternative Probability Distribution (If available) -->
+                <!-- Probability Distribution -->
                 @if(!empty($top3_cultivars) && count($top3_cultivars) > 1)
-                <div class="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-2">
-                    <div class="flex items-center justify-between text-xs text-slate-500">
-                        <span class="font-bold text-slate-700">Distribusi Probabilitas AI (Top-3):</span>
-                        <span class="text-[10px]">Peringkat Kemungkinan</span>
-                    </div>
-                    <div class="space-y-1.5">
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                    <span class="text-xs font-bold text-slate-600 uppercase tracking-wider block">Distribusi Probabilitas Kandidat</span>
+                    <div class="space-y-2">
                         @foreach($top3_cultivars as $candidate)
                             <div class="flex items-center justify-between text-xs">
-                                <span class="font-semibold text-slate-700">{{ $candidate['name'] }}</span>
-                                <div class="flex items-center gap-2">
-                                    <div class="w-24 sm:w-32 bg-slate-200 h-2 rounded-full overflow-hidden">
-                                        <div class="h-full rounded-full bg-emerald-500" style="width: {{ $candidate['confidence'] }}%"></div>
-                                    </div>
-                                    <span class="font-mono font-bold text-slate-800 w-12 text-right">{{ $candidate['confidence'] }}%</span>
+                                <span class="font-semibold text-slate-800 w-36 truncate">{{ $candidate['name'] }}</span>
+                                <div class="flex-1 mx-3 bg-slate-200 h-2 rounded-full overflow-hidden">
+                                    <div class="h-full rounded-full {{ $loop->first ? 'bg-electric-500' : 'bg-skybrand-500' }}" style="width: {{ $candidate['confidence'] }}%"></div>
                                 </div>
+                                <span class="font-bold text-slate-900 font-mono w-14 text-right">{{ $candidate['confidence'] }}%</span>
                             </div>
                         @endforeach
                     </div>
                 </div>
                 @endif
 
-                <!-- Ripeness Visual Stage Timeline -->
-                @php
-                    $stage = $classification->ripeness_stage ?? 1;
-                @endphp
-                <div class="space-y-3 pt-3 border-t border-slate-100">
+                <!-- CIE L*a*b* Color Metrics Grid with Swatch -->
+                <div class="space-y-2 pt-3 border-t border-slate-100">
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Tahap Kematangan</span>
-                        <span class="text-xs font-extrabold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
-                            Tahap {{ $stage }} dari 7
-                        </span>
+                        <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Ruang Warna CIE L*a*b*</span>
+                        <span class="text-[10px] font-bold text-skybrand-600 bg-skybrand-50 px-2 py-0.5 rounded-full">Standar ISO</span>
                     </div>
 
-                    <!-- 4 Milestones Progression -->
-                    <div class="grid grid-cols-4 gap-2 text-center text-xs">
-                        <!-- Stage 1 -->
-                        <div class="p-2.5 rounded-2xl border transition-all {{ $stage <= 2 ? 'bg-emerald-500 text-white font-bold border-emerald-600 shadow-sm ring-2 ring-emerald-300' : 'bg-slate-50 text-slate-500 border-slate-200' }}">
-                            <span class="block text-base mb-0.5">🟢</span>
-                            <span class="text-[11px] leading-tight block">Mentah</span>
+                    <div class="grid grid-cols-4 gap-2.5">
+                        <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col items-center justify-center text-center">
+                            <span class="text-[9px] text-slate-400 font-semibold block mb-1">Swatch</span>
+                            <div class="w-8 h-8 rounded-xl border border-slate-300 shadow-inner" style="background-color: {{ $swatchHex }}"></div>
+                            <span class="text-[9px] text-slate-500 mt-1 uppercase font-mono">{{ $swatchHex }}</span>
                         </div>
 
-                        <!-- Stage 3 -->
-                        <div class="p-2.5 rounded-2xl border transition-all {{ ($stage >= 3 && $stage <= 4) ? 'bg-lime-500 text-white font-bold border-lime-600 shadow-sm ring-2 ring-lime-300' : 'bg-slate-50 text-slate-500 border-slate-200' }}">
-                            <span class="block text-base mb-0.5">🟡</span>
-                            <span class="text-[11px] leading-tight block">½ Matang</span>
+                        <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
+                            <span class="text-[10px] text-slate-400 font-semibold block">Lightness (L*)</span>
+                            <span class="text-base font-black text-slate-900 font-mono">{{ $lab['L'] ?? '-' }}</span>
+                            <span class="text-[9px] text-slate-400 block mt-0.5">Kecerahan</span>
                         </div>
 
-                        <!-- Stage 5 -->
-                        <div class="p-2.5 rounded-2xl border transition-all {{ ($stage >= 5 && $stage <= 6) ? 'bg-amber-500 text-white font-bold border-amber-600 shadow-sm ring-2 ring-amber-300' : 'bg-slate-50 text-slate-500 border-slate-200' }}">
-                            <span class="block text-base mb-0.5">🍌</span>
-                            <span class="text-[11px] leading-tight block">Matang</span>
+                        <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
+                            <span class="text-[10px] text-slate-400 font-semibold block">a* (Hijau/Merah)</span>
+                            <span class="text-base font-black text-emerald-600 font-mono">{{ $lab['a'] ?? '-' }}</span>
+                            <span class="text-[9px] text-slate-400 block mt-0.5">{{ ($lab['a'] ?? 0) < 0 ? 'Indeks Hijau' : 'Indeks Merah' }}</span>
                         </div>
 
-                        <!-- Stage 7 -->
-                        <div class="p-2.5 rounded-2xl border transition-all {{ $stage >= 7 ? 'bg-orange-600 text-white font-bold border-orange-700 shadow-sm ring-2 ring-orange-300' : 'bg-slate-50 text-slate-500 border-slate-200' }}">
-                            <span class="block text-base mb-0.5">🟤</span>
-                            <span class="text-[11px] leading-tight block">Terlalu Matang</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- CIE Lab Color Metrics Grid -->
-                <div class="space-y-3 pt-3 border-t border-slate-100">
-                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">Kuantisasi Ruang Warna CIE L*a*b*</span>
-                    <div class="grid grid-cols-3 gap-3">
-                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
-                            <span class="text-[11px] text-slate-400 block font-semibold">Lightness (L*)</span>
-                            <span class="text-base font-extrabold text-slate-800 font-mono">{{ $lab['L'] ?? '-' }}</span>
-                            <span class="text-[10px] text-slate-400 block mt-0.5">Kecerahan</span>
-                        </div>
-                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
-                            <span class="text-[11px] text-slate-400 block font-semibold">a* (Green/Red)</span>
-                            <span class="text-base font-extrabold text-emerald-700 font-mono">{{ $lab['a'] ?? '-' }}</span>
-                            <span class="text-[10px] text-slate-400 block mt-0.5">{{ ($lab['a'] ?? 0) < 0 ? 'Dominan Hijau' : 'Kuning/Merah' }}</span>
-                        </div>
-                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
-                            <span class="text-[11px] text-slate-400 block font-semibold">b* (Yellow)</span>
-                            <span class="text-base font-extrabold text-amber-700 font-mono">{{ $lab['b'] ?? '-' }}</span>
-                            <span class="text-[10px] text-slate-400 block mt-0.5">Pigmen Kuning</span>
+                        <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
+                            <span class="text-[10px] text-slate-400 font-semibold block">b* (Kuning)</span>
+                            <span class="text-base font-black text-amber-600 font-mono">{{ $lab['b'] ?? '-' }}</span>
+                            <span class="text-[9px] text-slate-400 block mt-0.5">Pigmen Kuning</span>
                         </div>
                     </div>
                 </div>
@@ -299,91 +272,113 @@
 
         </div>
 
-        <!-- Instant Quality Warning Alert (Bab 2.1 Proposal) -->
-        @if($stage >= 7)
-            <div class="bg-amber-500/10 border-2 border-amber-500/30 rounded-3xl p-5 flex items-start gap-4">
-                <div class="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center font-bold text-xl shrink-0 shadow-sm">
-                    ⚠️
+        @php
+            $stages = $pipeline_stages ?? ($lab['pipeline_stages'] ?? []);
+            $info = $cultivar_info ?? ($lab['cultivar_info'] ?? []);
+        @endphp
+
+        <!-- ================= 4 TAHAPAN CITRA DIGITAL (PCD) ================= -->
+        @if(!empty($stages) && count($stages) > 0)
+        <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                    <span class="inline-block px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-widest bg-skybrand-100 text-skybrand-700 mb-1">
+                        PIPELINE OPENCV
+                    </span>
+                    <h3 class="text-xl font-extrabold text-slate-900 tracking-tight">
+                        Visualisasi 4 Tahapan Pengolahan Citra Digital
+                    </h3>
+                    <p class="text-xs text-slate-500">Transformasi matriks citra dari raw image hingga inferensi ResNet-50</p>
                 </div>
-                <div class="space-y-1">
-                    <h4 class="text-sm font-extrabold text-amber-950">Peringatan Mutu Instan: Fase Senesens Terdeteksi</h4>
-                    <p class="text-xs text-amber-900/80 leading-relaxed">
-                        Sampel pisang telah memasuki fase kematangan lewat/senesens dengan akumulasi gula puncak. Disarankan untuk segera mendistribusikan ke konsumen akhir atau dialihkan ke industri olahan pangan (kue, keripik, selai) dalam kurun <strong>&lt; 24 - 48 jam</strong> guna mencegah kerugian finansial akibat <em>food loss</em>.
-                    </p>
-                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+                    4 Tahap Selesai
+                </span>
             </div>
-        @elseif($stage <= 2)
-            <div class="bg-emerald-500/10 border-2 border-emerald-500/30 rounded-3xl p-5 flex items-start gap-4">
-                <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold text-xl shrink-0 shadow-sm">
-                    🚢
-                </div>
-                <div class="space-y-1">
-                    <h4 class="text-sm font-extrabold text-emerald-950">Grade Logistik: Layak Ekspor / Pengiriman Jarak Jauh</h4>
-                    <p class="text-xs text-emerald-900/80 leading-relaxed">
-                        Kondisi matang hijau (<em>mature-green</em>) dengan respirasi rendah. Sangat ideal untuk rantai pasok antarpulau atau ekspor dengan daya tahan simpan <strong>14 - 21 hari</strong> pada pengaturan suhu terkendali.
-                    </p>
-                </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                @foreach($stages as $stageItem)
+                    <div class="rounded-2xl border border-slate-200/90 bg-slate-50/50 overflow-hidden flex flex-col justify-between hover:shadow-md hover:border-skybrand-400 transition-all group">
+                        <div>
+                            <div class="relative aspect-square bg-slate-950 overflow-hidden border-b border-slate-200">
+                                <img src="{{ asset('storage/' . $stageItem['image']) }}" 
+                                     alt="{{ $stageItem['title'] }}" 
+                                     class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                                <div class="absolute top-2 left-2 px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur-xs text-white text-[10px] font-bold">
+                                    Tahap {{ $stageItem['step'] ?? $loop->iteration }}/4
+                                </div>
+                            </div>
+
+                            <div class="p-4 space-y-1">
+                                <h4 class="font-extrabold text-xs text-slate-900 leading-snug">
+                                    {{ $stageItem['title'] }}
+                                </h4>
+                                <span class="text-[10px] font-bold text-skybrand-600 block">
+                                    {{ $stageItem['subtitle'] ?? '' }}
+                                </span>
+                                <p class="text-[11px] text-slate-500 leading-relaxed">
+                                    {{ $stageItem['desc'] ?? '' }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="px-4 py-2 bg-white border-t border-slate-100 text-[10px] font-medium text-slate-400 flex items-center justify-between">
+                            <span>OpenCV v4.10</span>
+                            <span class="text-emerald-600 font-bold">✓ Selesai</span>
+                        </div>
+                    </div>
+                @endforeach
             </div>
+        </div>
         @endif
 
-        <!-- Recommendation Banner & Temperature Logistics Card -->
-        <div class="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl space-y-5">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center font-bold text-xl border border-emerald-400/30">
-                    💡
-                </div>
-                <div>
-                    <h3 class="text-base sm:text-lg font-bold">Rekomendasi Penanganan Pascapanen & Logistik Suhu</h3>
-                    <p class="text-xs text-emerald-200/70">Panduan standar perlakuan buah berdasarkan tingkat kematangan terdeteksi (SOP Pascapanen)</p>
-                </div>
-            </div>
-
-            <p class="text-sm sm:text-base text-emerald-100/90 leading-relaxed pl-0 sm:pl-13">
-                {{ $classification->recommendation ?: 'Simpan pada suhu ruang optimal (13°C - 20°C) dan hindari paparan sinar matahari langsung.' }}
-            </p>
-
-            <!-- Temperature Threshold Guidelines (Bab 2.1 Proposal) -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                <div class="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/10 space-y-1">
-                    <div class="flex items-center gap-2 text-sky-300 font-bold text-xs">
-                        <span>❄️ Batas Chilling</span>
-                        <span class="ml-auto font-mono text-white text-[11px]">&lt; 13°C</span>
-                    </div>
-                    <p class="text-[11px] text-slate-300 leading-tight">
-                        Hindari suhu &lt;13°C untuk mencegah <em>chilling injury</em> (kulit menghitam dan gagal matang).
+        <!-- ================= KARAKTERISTIK KULTIVAR BENTO CARDS ================= -->
+        <div class="space-y-4">
+            <h3 class="text-xl font-extrabold text-slate-900 tracking-tight">Profil & Spesifikasi: {{ $classification->cultivar_name }}</h3>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-2">
+                    <span class="text-lg">🏷️</span>
+                    <h4 class="font-extrabold text-xs text-slate-900 uppercase">Kategori Komoditas</h4>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        {{ $info['kategori'] ?? 'Varietas Kultivar Pisang Budidaya Nasional' }}
                     </p>
                 </div>
 
-                <div class="p-3.5 rounded-2xl bg-emerald-500/20 backdrop-blur-xs border border-emerald-400/30 space-y-1">
-                    <div class="flex items-center gap-2 text-emerald-300 font-bold text-xs">
-                        <span>✅ Suhu Optimal</span>
-                        <span class="ml-auto font-mono text-emerald-200 text-[11px]">13.5° - 16°C</span>
-                    </div>
-                    <p class="text-[11px] text-emerald-100/90 leading-tight">
-                        Suhu penyimpanan transit terbaik dengan kelembapan 85% - 90% RH.
+                <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-2">
+                    <span class="text-lg">🔍</span>
+                    <h4 class="font-extrabold text-xs text-slate-900 uppercase">Morfologi & Rusuk</h4>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        {{ $info['ciri'] ?? 'Morfologi buah memiliki sudut rusuk, kelengkungan khas, serta ketebalan kulit spesifik lokal.' }}
                     </p>
                 </div>
 
-                <div class="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/10 space-y-1">
-                    <div class="flex items-center gap-2 text-rose-300 font-bold text-xs">
-                        <span>🔥 Batas Overheating</span>
-                        <span class="ml-auto font-mono text-white text-[11px]">&gt; 24°C</span>
-                    </div>
-                    <p class="text-[11px] text-slate-300 leading-tight">
-                        Hindari suhu &gt;24°C untuk mencegah <em>green-ripe disorder</em> dan pembusukan dini.
+                <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-2">
+                    <span class="text-lg">🍳</span>
+                    <h4 class="font-extrabold text-xs text-slate-900 uppercase">Pemanfaatan Kuliner</h4>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        {{ $info['kuliner'] ?? 'Sangat cocok untuk buah meja segar maupun aneka bahan baku olahan pangan bernilai tinggi.' }}
+                    </p>
+                </div>
+
+                <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-2">
+                    <span class="text-lg">💪</span>
+                    <h4 class="font-extrabold text-xs text-slate-900 uppercase">Kandungan Nutrisi</h4>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        {{ $info['nutrisi'] ?? 'Mengandung kalium elektrolit tinggi, vitamin B kompleks, serta serat pangan alami yang ramah pencernaan.' }}
                     </p>
                 </div>
             </div>
         </div>
+
     @endif
 
-    <!-- Bottom Actions -->
-    <div class="text-center pt-2 pb-8">
+    <!-- Bottom Actions Strip -->
+    <div class="text-center pt-4 pb-8">
         <a href="{{ route('home') }}" 
-           class="inline-flex items-center gap-2 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/25 hover:scale-105 active:scale-95 transition-all">
+           class="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-electric-500 hover:bg-electric-400 text-slate-950 font-extrabold text-xs sm:text-sm tracking-wider uppercase shadow-md hover:shadow-lg hover:scale-105 active:scale-95 transition-all">
             <span>+ Uji Sampel Pisang Lainnya</span>
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H7M17 7V17"/>
             </svg>
         </a>
     </div>

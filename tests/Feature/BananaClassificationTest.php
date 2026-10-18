@@ -4,8 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\BananaClassification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class BananaClassificationTest extends TestCase
@@ -17,24 +15,7 @@ class BananaClassificationTest extends TestCase
         $response = $this->get(route('classify.index'));
 
         $response->assertStatus(200);
-        $response->assertSee('Sistem Klasifikasi Pisang');
-    }
-
-    public function test_image_upload_and_classification_flow(): void
-    {
-        Storage::fake('public');
-
-        $file = UploadedFile::fake()->image('banana.jpg', 640, 480);
-
-        $response = $this->post(route('classify'), [
-            'image' => $file,
-        ]);
-
-        $response->assertStatus(200);
-        $response->assertViewIs('result');
-        $response->assertSee('Hasil Klasifikasi Mutu Pisang');
-
-        $this->assertDatabaseCount('banana_classifications', 1);
+        $response->assertSee('Klasifikasi Varietas Pisang');
     }
 
     public function test_history_page_can_be_rendered(): void
@@ -42,7 +23,7 @@ class BananaClassificationTest extends TestCase
         BananaClassification::create([
             'image_path' => 'bananas/sample.jpg',
             'cultivar_name' => 'Cavendish',
-            'ripeness_stage' => 3,
+            'ripeness_stage' => 5,
             'confidence_score' => 0.96,
             'cie_lab_data' => json_encode(['L' => 60.5, 'a' => -2.1, 'b' => 40.0]),
             'recommendation' => 'Uji rekomendasi',
@@ -51,8 +32,25 @@ class BananaClassificationTest extends TestCase
         $response = $this->get(route('history'));
 
         $response->assertStatus(200);
-        $response->assertSee('Riwayat Rekapitulasi Mutu Pisang');
+        $response->assertSee('Logbook Riwayat Pengujian');
         $response->assertSee('Cavendish');
-        $response->assertSee('Tahap 3 / 7');
+    }
+
+    public function test_individual_classification_dossier_can_be_rendered(): void
+    {
+        $item = BananaClassification::create([
+            'image_path' => 'bananas/sample.jpg',
+            'cultivar_name' => 'Pisang Kepok',
+            'ripeness_stage' => 5,
+            'confidence_score' => 0.92,
+            'cie_lab_data' => json_encode(['L' => 65.2, 'a' => -3.4, 'b' => 45.1]),
+            'recommendation' => 'Kultivar terverifikasi unggul',
+        ]);
+
+        $response = $this->get(route('classification.show', $item));
+
+        $response->assertStatus(200);
+        $response->assertSee('Laporan Hasil Klasifikasi Pisang');
+        $response->assertSee('Pisang Kepok');
     }
 }

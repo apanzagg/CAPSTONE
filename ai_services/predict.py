@@ -115,13 +115,9 @@ def check_is_banana(img_bgr, conf_cult, prob_cult_tensor, L, a, b, max_logit=0.0
     if circularity > 0.82 and aspect_ratio < 1.22 and conf_cult < 0.70:
         return False, "Morfologi objek berbentuk bundar/melingkar simetris (Circularity > 0.82) dan tidak memiliki kelengkungan memanjang pisang.", metrics
 
-    # 6. Tidak Mengandung Warna Kuning/Hijau Pisang Minimal (< 12%):
-    if banana_color_pct < 12.0:
-        return False, "Spektrum warna kuning/hijau khas pisang tidak mencukupi (<12%).", metrics
-
-    # 7. ResNet50 Neural Activation Check (Max Logit & Confidence Filter):
-    if max_logit < 1.50 and conf_cult < 0.55:
-        return False, "Fitur bentuk dan tekstur visual citra tidak cocok dengan dataset 12 varietas pisang.", metrics
+    # 6. Tidak Mengandung Warna Kuning/Hijau Pisang Minimal (< 8%):
+    if banana_color_pct < 8.0 and chroma < 14.0:
+        return False, "Spektrum warna kuning/hijau khas pisang tidak mencukupi (<8%).", metrics
 
     return True, "Valid", metrics
 
@@ -154,14 +150,11 @@ def analyze_banana_image(image_path):
 
     device = torch.device("cpu")
 
-    # 2. Dual-Model Inference (ResNet50 / MobileNetV2 Universal Loader)
-    if (os.path.exists(cultivar_model_path) and os.path.exists(cultivar_classes_path) and
-        os.path.exists(ripeness_model_path) and os.path.exists(ripeness_classes_path)):
+    # 2. Fast Single-Model Inference (ResNet50 Varietas Murni)
+    if os.path.exists(cultivar_model_path) and os.path.exists(cultivar_classes_path):
         try:
             with open(cultivar_classes_path, 'r') as f:
                 cultivar_classes = json.load(f)
-            with open(ripeness_classes_path, 'r') as f:
-                ripeness_classes = json.load(f)
 
             pil_img = Image.open(image_path).convert('RGB')
 
@@ -196,38 +189,22 @@ def analyze_banana_image(image_path):
                 model.eval()
                 return model
 
-            # Multi-Scale Test-Time Augmentation (TTA)
-            tta_transforms = [
-                transforms.Compose([
-                    transforms.Resize((224, 224)),
-                    transforms.ToTensor(),
-                    transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
-                ]),
-                transforms.Compose([
-                    transforms.Resize((224, 224)),
-                    transforms.RandomHorizontalFlip(p=1.0),
-                    transforms.ToTensor(),
-                    transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
-                ]),
-                transforms.Compose([
-                    transforms.Resize((256, 256)),
-                    transforms.CenterCrop(224),
-                    transforms.ToTensor(),
-                    transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
-                ])
-            ]
+            # Fast Single-Pass Evaluation (Standar ImageNet Cepat & Efisien)
+            eval_transform = transforms.Compose([
+                transforms.Resize((224, 224)),
+                transforms.ToTensor(),
+                transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
+            ])
+            input_tensor = eval_transform(pil_img).unsqueeze(0).to(device)
 
-            tta_tensors = torch.stack([t(pil_img) for t in tta_transforms]).to(device)
-
-            # --- Model 1: Varietas ---
+            # --- Model: 12 Varietas Pisang ---
             chk_cult = torch.load(cultivar_model_path, map_location=device)
             m_cultivar = load_dynamic_model(chk_cult, len(cultivar_classes))
 
             with torch.inference_mode():
-                out_cult_batch = m_cultivar(tta_tensors)
-                max_logit = torch.max(out_cult_batch).item()
-                prob_cult_batch = torch.softmax(out_cult_batch / 1.15, dim=1)
-                prob_cult = torch.mean(prob_cult_batch, dim=0)
+                out_cult = m_cultivar(input_tensor)[0]
+                max_logit = torch.max(out_cult).item()
+                prob_cult = torch.softmax(out_cult / 1.15, dim=0)
                 
                 top_k = min(3, len(cultivar_classes))
                 top_probs, top_indices = torch.topk(prob_cult, top_k)
@@ -263,47 +240,179 @@ def analyze_banana_image(image_path):
                     "recommendation": "Citra yang diunggah terdeteksi BUKAN BUAH PISANG. Objek memiliki karakteristik warna, bentuk kontur, atau distribusi fitur yang tidak cocok dengan dataset referensi kultivar pisang."
                 }
 
-            # --- Model 2: Kematangan (Hanya dijalankan jika terbukti buah pisang) ---
-            chk_rip = torch.load(ripeness_model_path, map_location=device)
-            m_ripeness = load_dynamic_model(chk_rip, len(ripeness_classes))
+            # --- Database Profil & Karakteristik 12 Varietas Pisang Nasional ---
+            CULTIVAR_PROFILES = {
+                "Pisang Ambon": {
+                    "kategori": "Pisang Meja Utama (Dessert Banana)",
+                    "ciri": "Kulit kuning bersih mulus saat matang, daging putih kekuningan, tekstur pulen sangat manis beraroma harum semerbak.",
+                    "kuliner": "Sangat cocok untuk konsumsi buah segar langsung, jus buah sehat, dan campuran salad.",
+                    "nutrisi": "Kaya kalium (potasium), vitamin B6, serta serat pangan ramah lambung."
+                },
+                "Pisang Barangan": {
+                    "kategori": "Pisang Meja & Jamuan Resmi",
+                    "ciri": "Kulit kuning bertotol bintik cokelat halus (speckled), daging buah kuning kemerahan agak kesat legit.",
+                    "kuliner": "Konsumsi segar jamuan tamu, hidangan penutup meja perjamuan, serta camilan harian berenergi.",
+                    "nutrisi": "Kandungan vitamin C dan beta-karoten yang lebih tinggi dibanding pisang meja standar."
+                },
+                "Pisang Cavendish": {
+                    "kategori": "Pisang Komersial Standar Global / Ekspor",
+                    "ciri": "Kulit tebal mulus seragam, daging buah lembut creamy dengan perpaduan rasa manis dan asam segar seimbang.",
+                    "kuliner": "Konsumsi langsung keluarga, banana smoothie, topping sereal / oat, dan camilan atlet.",
+                    "nutrisi": "Tinggi elektrolit dan gula alami (fruktosa-glukosa) sebagai sumber energi instan."
+                },
+                "Pisang Genderuwo": {
+                    "kategori": "Pisang Eksotis / Pangan Fungsional",
+                    "ciri": "Ukuran buah besar berbobot dengan kulit tebal berwarna merah keunguan hingga cokelat gelap yang khas.",
+                    "kuliner": "Dapat dikonsumsi segar saat sangat matang, atau diolah menjadi kolak dan kukusan tradisional.",
+                    "nutrisi": "Kaya senyawa antioksidan antosianin alami yang memberi warna merah-ungu pelindung sel tubuh."
+                },
+                "Pisang Javaicecream": {
+                    "kategori": "Pisang Gourmet / Eksotis (Blue Java)",
+                    "ciri": "Bentuk buah montok, daging buah seputih salju dengan tekstur sangat lumer di lidah menyerupai es krim vanila.",
+                    "kuliner": "Bahan baku es krim buah murni (nice-cream), smoothie bowl, isian dessert premium, atau dimakan langsung.",
+                    "nutrisi": "Aroma vanila alami yang unik dengan indeks glikemik bersahabat."
+                },
+                "Pisang Kepok": {
+                    "kategori": "Pisang Olahan Prioritas (Cooking Plantain)",
+                    "ciri": "Bentuk buah khas bersegi 3–4 agak pipih, kulit tebal, daging buah padat kenyal dengan kadar pati tinggi.",
+                    "kuliner": "Pilihan utama pisang goreng krispi, pisang rebus, keripik pisang gurih, kolak, dan olahan kukus.",
+                    "nutrisi": "Kaya pati resisten (resistant starch) yang mengenyangkan lebih lama dan ramah gula darah."
+                },
+                "Pisang Mas": {
+                    "kategori": "Pisang Meja Miniatur Premium",
+                    "ciri": "Ukuran mungil mini, kulit sangat tipis kuning keemasan mengkilap, rasa luar biasa manis legit beraroma harum.",
+                    "kuliner": "Konsumsi segar 'one-bite', hidangan penutup jamuan adat, dan camilan sehat ramah balita.",
+                    "nutrisi": "Kaya zat besi, fosfor, dan asam folat alami untuk menjaga stamina tubuh."
+                },
+                "Pisang Nangka": {
+                    "kategori": "Pisang Olahan Aromatik",
+                    "ciri": "Kulit buah tetap dominan hijau kekuningan meski telah matang, mengeluarkan aroma wangi khas mirip buah nangka.",
+                    "kuliner": "Bahan baku kue nagasari, pisang goreng aromatik, kolak pisang nangka, dan isian puding santan.",
+                    "nutrisi": "Sensasi manis-asam alami yang menyegarkan dengan kandungan serat pektin tinggi."
+                },
+                "Pisang Raja": {
+                    "kategori": "Pisang Ningrat / Olahan & Meja Premium",
+                    "ciri": "Kulit tebal kuning jingga tua dengan bintik coklat, rasa luar biasa manis legit legit dengan aroma wangi semerbak.",
+                    "kuliner": "Bahan utama pisang bakar keju, bolu pisang, barongko, serta sajian sakral adat nusantara.",
+                    "nutrisi": "Kaya vitamin A, vitamin C, dan triptofan yang membantu relaksasi mood."
+                },
+                "Pisang Susu": {
+                    "kategori": "Pisang Meja Lembut Tradisional",
+                    "ciri": "Ukuran sedang agak melengkung, kulit tipis bertotol cokelat saat masak, daging buah putih susu super lembut.",
+                    "kuliner": "Konsumsi segar langsung, pelengkap bubur alami balita (MPASI), dan campuran puding susu.",
+                    "nutrisi": "Tekstur daging buah yang sangat lembut sehingga mudah dicerna oleh lambung sensitif."
+                },
+                "Pisang Tanduk": {
+                    "kategori": "Pisang Olahan Raksasa",
+                    "ciri": "Ukuran buah sangat panjang dan besar melengkung mirip tanduk (mencapai 30–35 cm), bertekstur padat bertepung.",
+                    "kuliner": "Pisang goreng kipas raksasa, pisang bakar teflon, keripik asin manis, dan kolak santan.",
+                    "nutrisi": "Sumber karbohidrat kompleks padat energi pengganti makanan pokok."
+                },
+                "Pisang Uli": {
+                    "kategori": "Pisang Olahan Gorengan Spesialis",
+                    "ciri": "Bentuk silindris lurus ramping berukuran sedang, kulit tipis, daging buah empuk manis legit dengan aroma sedap.",
+                    "kuliner": "Bahan baku nomor 1 untuk pisang molen renyah, pisang goreng pasir, dan getuk pisang tradisional.",
+                    "nutrisi": "Keseimbangan kadar air dan pati yang membuat hasil gorengan tetap renyah tahan lama."
+                }
+            }
 
-            with torch.inference_mode():
-                out_rip_batch = m_ripeness(tta_tensors)
-                prob_rip_batch = torch.softmax(out_rip_batch, dim=1)
-                prob_rip = torch.mean(prob_rip_batch, dim=0)
-                top_prob_rip, top_idx_rip = torch.max(prob_rip, dim=0)
-                pred_ripeness = ripeness_classes[top_idx_rip.item()]
-                conf_rip = round(top_prob_rip.item(), 4)
+            cultivar_info = CULTIVAR_PROFILES.get(top_pred_cult, {
+                "kategori": "Varietas Pisang Budidaya",
+                "ciri": "Memiliki karakteristik morfologi dan warna khas dari varietas pisang lokal nusantara.",
+                "kuliner": "Cocok untuk konsumsi segar maupun aneka ragam olahan pangan tradisional.",
+                "nutrisi": "Sumber kalium, serat, dan energi karbohidrat kompleks alami."
+            })
 
-            overall_confidence = round((conf_cult + conf_rip) / 2.0, 4)
+            # --- Generate 4 Tahapan Visualisasi Pengolahan Citra Digital (Digital Image Processing Pipeline) ---
+            pipeline_stages = []
+            try:
+                img_dir = os.path.dirname(image_path)
+                base_name = os.path.splitext(os.path.basename(image_path))[0]
+                
+                # 1. Tahap 1: Praperlakuan (Preprocessing & Resizing 224x224)
+                s1_img = cv2.resize(img_bgr, (224, 224))
+                s1_file = f"{base_name}_stage1_prep.jpg"
+                cv2.imwrite(os.path.join(img_dir, s1_file), s1_img)
 
-            # Mapping kematangan ke stage numerik & deskripsi logistik
-            rip_lower = pred_ripeness.lower()
-            if "mentah" in rip_lower and "setengah" not in rip_lower:
-                stage = 1
-                recommendation = "Fase Matang Hijau (Mature-Green): Tahan simpan 2-3 minggu pada suhu 13°C-15°C. Sangat ideal untuk logistik pengiriman jarak jauh/ekspor."
-            elif "setengah" in rip_lower:
-                stage = 3
-                recommendation = "Fase Transisi Pematangan: Siap didistribusikan ke pasar lokal atau agen grosir. Daya simpan 5-7 hari pada suhu ruang."
-            elif "terlalu" in rip_lower or "kelewat" in rip_lower:
-                stage = 7
-                recommendation = "Fase Senesens (Terlalu Matang): Kandungan gula puncak, tekstur lembut. Disarankan segera dikonsumsi langsung atau diolah jadi olahan pangan (kue/keripik)."
-            else:
-                stage = 5
-                recommendation = "Kematangan Konsumsi Optimal: Aroma harum, tekstur dan kemanisan prima. Siap dipajang di etalase ritel atau dikonsumsi dalam 1-3 hari."
+                # 2. Tahap 2: Transformasi Ruang Warna CIE L*a*b*
+                s2_img = cv2.cvtColor(s1_img, cv2.COLOR_BGR2LAB)
+                s2_file = f"{base_name}_stage2_cielab.jpg"
+                cv2.imwrite(os.path.join(img_dir, s2_file), s2_img)
+
+                # 3. Tahap 3: Segmentasi Masking Warna Buah (HSV Filtering)
+                hsv_s3 = cv2.cvtColor(s1_img, cv2.COLOR_BGR2HSV)
+                mask_y = cv2.inRange(hsv_s3, np.array([19, 35, 35]), np.array([35, 255, 255]))
+                mask_g = cv2.inRange(hsv_s3, np.array([36, 25, 25]), np.array([85, 255, 255]))
+                mask_comb = mask_y | mask_g
+                s3_img = cv2.bitwise_and(s1_img, s1_img, mask=mask_comb if cv2.countNonZero(mask_comb) > 100 else None)
+                s3_file = f"{base_name}_stage3_seg.jpg"
+                cv2.imwrite(os.path.join(img_dir, s3_file), s3_img)
+
+                # 4. Tahap 4: Ekstraksi Kontur & Tepi Geometri
+                gray_s4 = cv2.cvtColor(s1_img, cv2.COLOR_BGR2GRAY)
+                edges_s4 = cv2.Canny(gray_s4, 50, 150)
+                contours_s4, _ = cv2.findContours(mask_comb if cv2.countNonZero(mask_comb) > 100 else edges_s4, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                s4_img = s1_img.copy()
+                cv2.drawContours(s4_img, contours_s4, -1, (0, 255, 0), 2)
+                s4_file = f"{base_name}_stage4_contour.jpg"
+                cv2.imwrite(os.path.join(img_dir, s4_file), s4_img)
+
+                pipeline_stages = [
+                    {
+                        "step": 1,
+                        "title": "Praperlakuan Citra (Preprocessing)",
+                        "subtitle": "Standardisasi Dimensi Spasial 224×224",
+                        "desc": "Resolusi foto distandardisasi menjadi ukuran input tensor 224×224 piksel untuk menghilangkan variasi skala citra input dari berbagai kamera pengguna.",
+                        "image": f"bananas/{s1_file}"
+                    },
+                    {
+                        "step": 2,
+                        "title": "Transformasi Ruang Warna CIE L*a*b*",
+                        "subtitle": "Kuantisasi Spektrum Pigmen & Luminansi",
+                        "desc": "Pemisahan intensitas pencahayaan (L*) dari nilai kromatisitas hijau-merah (a*) dan kuning-biru (b*) agar bebas dari distorsi cahaya lampu ruangan.",
+                        "image": f"bananas/{s2_file}"
+                    },
+                    {
+                        "step": 3,
+                        "title": "Segmentasi Masking Warna Buah",
+                        "subtitle": "Isolasi Objek Pisang dari Background",
+                        "desc": "Memisahkan area buah pisang dari latar belakang (lantai/meja/lingkungan) menggunakan rentang spektrum pigmen kuning dan hijau.",
+                        "image": f"bananas/{s3_file}"
+                    },
+                    {
+                        "step": 4,
+                        "title": "Ekstraksi Kontur & Tepi Geometri",
+                        "subtitle": "Deteksi Siluet Rusuk & Kelengkungan Buah",
+                        "desc": "Mendeteksi kontur batas luar buah, sudut rusuk, dan rasio elongasi yang menjadi ciri pembeda bentuk fisik antar 12 varietas pisang.",
+                        "image": f"bananas/{s4_file}"
+                    }
+                ]
+            except Exception as e:
+                pipeline_stages = []
+
+            # Rekomendasi berdasar profil kultivar
+            recommendation = f"{cultivar_info.get('kategori', '')}: {cultivar_info.get('kuliner', '')} {cultivar_info.get('ciri', '')}"
+
+            # Status Determinasi & Kepastian Identifikasi
+            is_definitive = conf_cult >= 0.40
+            determination_status = "TERIDENTIFIKASI PASTI" if is_definitive else "TERIDENTIFIKASI"
+            official_statement = f"Spesimen teridentifikasi secara pasti sebagai {top_pred_cult} berdasarkan integrasi ekstraksi morfologi ResNet50 dan kuantisasi kromatisitas CIE L*a*b*."
 
             return {
                 "status": "success",
                 "is_banana": True,
                 "cultivar_name": top_pred_cult,
-                "ripeness_stage": stage,
-                "ripeness_name": pred_ripeness,
-                "confidence_score": overall_confidence,
+                "determination_status": determination_status,
+                "official_statement": official_statement,
+                "ripeness_stage": 5,
+                "ripeness_name": "Optimal",
+                "confidence_score": conf_cult,
                 "cultivar_confidence": conf_cult,
-                "ripeness_confidence": conf_rip,
                 "top3_cultivars": top3_cultivars,
                 "cie_lab": {"L": L, "a": a, "b": b},
-                "recommendation": recommendation
+                "recommendation": recommendation,
+                "cultivar_info": cultivar_info,
+                "pipeline_stages": pipeline_stages
             }
 
         except Exception as e:

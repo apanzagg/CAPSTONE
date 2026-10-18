@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'BanaScan AI - Sistem Klasifikasi Mutu & Varietas Pisang')</title>
+    <title>@yield('title', 'Banana Classification - Sistem Klasifikasi Varietas Pisang')</title>
     
-    <!-- Google Fonts -->
+    <!-- Google Fonts: Plus Jakarta Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -20,15 +20,20 @@
                         sans: ['"Plus Jakarta Sans"', 'sans-serif'],
                     },
                     colors: {
-                        banana: {
-                            50: '#fefce8',
-                            100: '#fef9c3',
-                            200: '#fef08a',
-                            300: '#fde047',
-                            400: '#facc15',
-                            500: '#eab308',
-                            600: '#ca8a04',
-                            700: '#a16207',
+                        electric: {
+                            300: '#fdf4c7',
+                            400: '#F5DB69',
+                            500: '#F5DB69',
+                            600: '#e5c64a',
+                        },
+                        skybrand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            400: '#38bdf8',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
                         }
                     }
                 }
@@ -39,83 +44,137 @@
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
         }
-        .mesh-bg {
-            background-image: radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.12) 0px, transparent 50%),
-                              radial-gradient(at 100% 0%, rgba(234, 179, 8, 0.15) 0px, transparent 50%),
-                              radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.08) 0px, transparent 50%);
+        .sky-hero-bg {
+            background-color: #0284c7;
+            background-image: 
+                radial-gradient(ellipse at 20% 15%, rgba(255, 255, 255, 0.4) 0%, transparent 45%),
+                radial-gradient(ellipse at 85% 30%, rgba(255, 255, 255, 0.45) 0%, transparent 50%),
+                radial-gradient(ellipse at 40% 70%, rgba(255, 255, 255, 0.35) 0%, transparent 55%),
+                linear-gradient(180deg, #0369a1 0%, #0284c7 25%, #0ea5e9 55%, #38bdf8 80%, #f8fafc 100%) !important;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+            width: 0;
+            height: 0;
+        }
+
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        @keyframes float-banana-slow {
+            0%, 100% {
+                transform: translateY(0px) rotate(var(--rot, 0deg));
+            }
+            50% {
+                transform: translateY(-16px) rotate(calc(var(--rot, 0deg) + 6deg));
+            }
+        }
+        @keyframes float-banana-reverse {
+            0%, 100% {
+                transform: translateY(0px) rotate(var(--rot, 0deg));
+            }
+            50% {
+                transform: translateY(14px) rotate(calc(var(--rot, 0deg) - 6deg));
+            }
+        }
+        @keyframes float-banana-sway {
+            0%, 100% {
+                transform: translate(0px, 0px) rotate(var(--rot, 0deg));
+            }
+            50% {
+                transform: translate(8px, -12px) rotate(calc(var(--rot, 0deg) + 8deg));
+            }
+        }
+
+        .banana-float-1 {
+            --rot: -20deg;
+            animation: float-banana-slow 4s ease-in-out infinite;
+        }
+        .banana-float-2 {
+            --rot: 30deg;
+            animation: float-banana-reverse 4.8s ease-in-out infinite 0.5s;
+        }
+        .banana-float-3 {
+            --rot: 15deg;
+            animation: float-banana-sway 5.2s ease-in-out infinite 1s;
+        }
+        .banana-float-4 {
+            --rot: -25deg;
+            animation: float-banana-slow 4.5s ease-in-out infinite 1.5s;
+        }
+        .banana-float-5 {
+            --rot: 40deg;
+            animation: float-banana-sway 4.6s ease-in-out infinite 0.8s;
+        }
+        .banana-float-6 {
+            --rot: -35deg;
+            animation: float-banana-reverse 5.4s ease-in-out infinite 1.2s;
         }
     </style>
+
     @stack('styles')
 </head>
-<body class="flex flex-col min-h-full mesh-bg text-slate-800 antialiased selection:bg-emerald-500 selection:text-white">
+<body class="flex flex-col min-h-full bg-slate-50 text-slate-800 antialiased selection:bg-electric-500 selection:text-slate-950">
 
-    <!-- Navbar Modern -->
-    <header class="sticky top-0 z-40 backdrop-blur-md bg-white/80 border-b border-slate-200/80 shadow-xs transition-all">
+    <!-- Header Navigation -->
+    <header class="w-full z-40 transition-all duration-200 {{ request()->routeIs('home', 'classify.index') ? 'absolute top-0 left-0 text-white' : 'sticky top-0 bg-white/90 backdrop-blur-md border-b border-slate-200/80 text-slate-900 shadow-xs' }}">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex items-center justify-between h-16 sm:h-20">
+            <div class="flex items-center justify-between h-20">
                 
                 <!-- Logo & Brand -->
-                <a href="{{ route('home') }}" class="flex items-center gap-3 group">
-                    <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-banana-400 p-0.5 shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform">
-                        <div class="w-full h-full bg-white rounded-[10px] flex items-center justify-center">
-                            <span class="text-xl sm:text-2xl">🍌</span>
-                        </div>
+                <a href="{{ route('home') }}" class="flex items-center gap-2.5 group">
+                    <div class="w-9 h-9 rounded-full bg-electric-500 text-slate-950 flex items-center justify-center font-black text-lg shadow-sm group-hover:scale-105 transition-transform">
+                        🍌
                     </div>
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span class="font-extrabold text-lg sm:text-xl tracking-tight bg-gradient-to-r from-emerald-800 via-emerald-700 to-emerald-600 bg-clip-text text-transparent">
-                                BanaScan <span class="text-banana-500">AI</span>
-                            </span>
-                            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                Pro v1.0
-                            </span>
-                        </div>
-                        <p class="text-[11px] text-slate-500 font-medium hidden sm:block">Klasifikasi Mutu & Varietas Pisang Cerdas</p>
-                    </div>
+                    <span class="text-xl font-extrabold tracking-tight {{ request()->routeIs('home', 'classify.index') ? 'text-white' : 'text-slate-900' }}">
+                        Banana <span class="{{ request()->routeIs('home', 'classify.index') ? 'text-electric-400' : 'text-skybrand-600' }}">Classification</span>
+                    </span>
                 </a>
 
-                <!-- Navigation Links -->
-                <nav class="flex items-center gap-2 sm:gap-4">
+                <!-- Centered Navigation Links -->
+                <nav class="hidden md:flex items-center gap-8 text-xs font-semibold tracking-wider uppercase">
                     <a href="{{ route('home') }}" 
-                       class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all {{ request()->routeIs('home', 'classify.index') ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25' : 'text-slate-600 hover:text-emerald-700 hover:bg-slate-100/80' }}">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                        </svg>
-                        <span>Uji Sampel</span>
+                       class="{{ request()->routeIs('home', 'classify.index') ? 'text-white hover:text-electric-300' : 'text-slate-600 hover:text-skybrand-600' }} transition-colors">
+                        Uji Sampel
                     </a>
-
                     <a href="{{ route('history') }}" 
-                       class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all {{ request()->routeIs('history') ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25' : 'text-slate-600 hover:text-emerald-700 hover:bg-slate-100/80' }}">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path>
-                        </svg>
-                        <span>Riwayat</span>
+                       class="{{ request()->routeIs('history', 'classification.show') ? (request()->routeIs('home') ? 'text-white' : 'text-skybrand-600 font-bold') : (request()->routeIs('home') ? 'text-white/80 hover:text-white' : 'text-slate-600 hover:text-skybrand-600') }} transition-colors">
+                        Riwayat
                     </a>
-
-                    <!-- Button Panduan Modal -->
-                    <button type="button" onclick="openGuideModal()" 
-                            class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 transition-all border border-slate-200">
-                        <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                        </svg>
-                        <span>Panduan Mutu</span>
+                    <button type="button" onclick="openCatalogModal()" 
+                            class="{{ request()->routeIs('home', 'classify.index') ? 'text-white/80 hover:text-white' : 'text-slate-600 hover:text-skybrand-600' }} transition-colors">
+                        12 Varietas
                     </button>
                 </nav>
+
+                <!-- Right Action Button: Signature Electric Lime Pill -->
+                <div class="flex items-center gap-3">
+                    <a href="{{ route('home') }}" 
+                       class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-extrabold bg-electric-500 hover:bg-electric-400 text-slate-950 transition-all hover:scale-105 shadow-sm active:scale-95 uppercase tracking-wider">
+                        <span>Uji Sekarang</span>
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H7M17 7V17"/>
+                        </svg>
+                    </a>
+                </div>
 
             </div>
         </div>
     </header>
 
-    <!-- Main Content Body -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <!-- Main Content Area -->
+    <main class="flex-1 w-full">
         @if(session('error'))
-            <div class="mb-6 rounded-2xl bg-red-50/90 border border-red-200 p-4 shadow-sm flex items-start gap-3 text-red-800 animate-fade-in">
-                <svg class="w-5 h-5 text-red-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
-                </svg>
-                <div class="text-sm font-medium">
-                    <strong class="font-bold">Terjadi Kendala:</strong> {{ session('error') }}
+            <div class="max-w-4xl mx-auto px-4 mt-24 mb-4">
+                <div class="rounded-2xl bg-rose-50 border border-rose-200 p-4 shadow-sm flex items-start gap-3 text-rose-900">
+                    <svg class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                    <div class="text-xs sm:text-sm">
+                        <strong class="font-bold">Terjadi Kendala:</strong> {{ session('error') }}
+                    </div>
                 </div>
             </div>
         @endif
@@ -123,103 +182,107 @@
         @yield('content')
     </main>
 
-    <!-- Footer Modern -->
-    <footer class="mt-auto border-t border-slate-200/80 bg-white/70 backdrop-blur-sm py-6 text-center text-xs text-slate-500">
-        <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div class="flex items-center gap-2">
-                <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>Deep Learning AI Powered • MobileNetV2 Architecture</span>
+    <!-- Footer -->
+    <footer class="mt-auto border-t border-slate-200/80 bg-white py-6 text-xs text-slate-600">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left font-medium">
+                <span>Achmad Apanza (G1A024007)</span>
+                <span class="hidden sm:inline text-slate-300">|</span>
+                <span>Atikah Putri Utami (G1A024027)</span>
+                <span class="hidden sm:inline text-slate-300">|</span>
+                <span>Agief Vemas a (G1A024037)</span>
             </div>
-            <p>© {{ date('Y') }} BanaScan AI — Proyek Capstone Klasifikasi Mutu & Varietas Pisang.</p>
+            <p class="text-[11px] text-slate-400">© {{ date('Y') }} Banana Classification — Proyek Capstone.</p>
         </div>
     </footer>
 
-    <!-- Modal Panduan Standar Kematangan -->
-    <div id="guideModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] overflow-y-auto shadow-2xl border border-slate-100 p-6 sm:p-8 animate-scale-up">
-            <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-lg">
-                        📖
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-bold text-slate-800">Standar Skala Kematangan Pisang</h3>
-                        <p class="text-xs text-slate-500">Klasifikasi visual berdasarkan parameter warna CIE L*a*b* & Standar FAO/USDA</p>
-                    </div>
+    <!-- Modal 12 Varietas Pisang (Modern Bento Style) -->
+    <div id="catalogModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] overflow-hidden shadow-2xl border border-slate-100 flex flex-col animate-in fade-in zoom-in duration-200">
+            
+            <div class="p-6 sm:p-8 bg-gradient-to-r from-skybrand-600 to-skybrand-500 text-white flex items-center justify-between">
+                <div>
+                    <span class="inline-block px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-widest bg-white/20 backdrop-blur-xs mb-2">
+                        Dataset Resmi 12 Kultivar
+                    </span>
+                    <h3 class="text-2xl font-extrabold tracking-tight">Katalog 12 Varietas Pisang Nasional</h3>
+                    <p class="text-xs text-skybrand-100 mt-1">Spesies budidaya unggulan Indonesia berbasis taksonomi genom Musa</p>
                 </div>
-                <button type="button" onclick="closeGuideModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition">
+                <button type="button" onclick="closeCatalogModal()" class="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition">
                     ✕
                 </button>
             </div>
 
-            <div class="space-y-3">
-                <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center gap-3.5">
-                    <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center shrink-0">1</div>
-                    <div>
-                        <h4 class="text-sm font-bold text-emerald-950">Matang Hijau (Mature-Green)</h4>
-                        <p class="text-xs text-emerald-700">Kulit hijau pekat. Daya simpan 2-3 minggu pada suhu 13-15°C. Sangat ideal untuk logistik ekspor.</p>
-                    </div>
-                </div>
+            <div class="p-6 sm:p-8 overflow-y-auto space-y-4">
+                @php
+                    $cultivarsList = [
+                        ['name' => 'Pisang Ambon', 'tag' => 'Musa acuminata (AAA)', 'desc' => 'Buah memanjang melengkung, kulit mulus hijau-kuning saat matang dengan aroma wangi semerbak. Primadona pisang meja.'],
+                        ['name' => 'Pisang Barangan', 'tag' => 'Musa acuminata (AAA)', 'desc' => 'Kulit kuning bertutul cokelat halus khas, daging buah pulen bertekstur kering dengan rasa manis gurih.'],
+                        ['name' => 'Pisang Cavendish', 'tag' => 'Musa acuminata (AAA)', 'desc' => 'Kultivar ekspor internasional. Bentuk rapi seragam, kulit mulus tebal, rasa manis lembut digemari pasar modern.'],
+                        ['name' => 'Pisang Genderuwo', 'tag' => 'Musa acuminata (AA)', 'desc' => 'Kultivar endemik langka berpigmen antosianin tinggi sehingga kulit buah berwarna merah marun kehitaman.'],
+                        ['name' => 'Pisang Java Ice Cream', 'tag' => 'M. acuminata × balbisiana (ABB)', 'desc' => 'Dikenal sebagai Blue Java. Berselimut lilin keperakan saat muda dengan sensasi rasa manis creamy mirip vanila.'],
+                        ['name' => 'Pisang Kepok', 'tag' => 'Musa balbisiana (BBB / ABB)', 'desc' => 'Penampang buah bersegi empat pipih, kulit tebal kuning cerah. Sangat tahan panas, primadona pisang goreng dan kukus.'],
+                        ['name' => 'Pisang Mas', 'tag' => 'Musa acuminata (AA)', 'desc' => 'Ukuran mungil imut dengan kulit sangat tipis kuning emas berkilau. Rasa manis legit dengan aroma harum khas.'],
+                        ['name' => 'Pisang Nangka', 'tag' => 'M. acuminata × balbisiana (AAB)', 'desc' => 'Kulit buah tetap hijau tebal meski sudah matang. Memiliki aroma harum tajam seperti buah nangka dengan rasa manis-asam segar.'],
+                        ['name' => 'Pisang Raja', 'tag' => 'M. acuminata × balbisiana (AAB)', 'desc' => 'Bentuk buah gemuk melengkung, kulit tebal kuning kejinggaan. Daging oranye manis pekat, primadona sajian adat.'],
+                        ['name' => 'Pisang Susu', 'tag' => 'Musa acuminata (AAA)', 'desc' => 'Ukuran kecil-sedang berkulit tipis dengan bintik halus cokelat. Tekstur sangat lembut dan rasa manis gurih ramah anak.'],
+                        ['name' => 'Pisang Tanduk', 'tag' => 'M. acuminata × balbisiana (AAB)', 'desc' => 'Ukuran jumbo melengkung panjang seperti tanduk (hingga 35 cm). Khusus untuk olahan goreng, rebus, atau keripik.'],
+                        ['name' => 'Pisang Uli', 'tag' => 'Musa acuminata (AAB)', 'desc' => 'Ukuran sedang lurus dengan rasa manis legit pulen. Sangat disukai pedagang pisang goreng dan olahan tepung.'],
+                    ];
+                @endphp
 
-                <div class="p-3.5 rounded-2xl bg-lime-50 border border-lime-100 flex items-center gap-3.5">
-                    <div class="w-10 h-10 rounded-xl bg-lime-600 text-white font-extrabold flex items-center justify-center shrink-0">3</div>
-                    <div>
-                        <h4 class="text-sm font-bold text-lime-950">Setengah Matang (Transisi Hijau-Kuning)</h4>
-                        <p class="text-xs text-lime-700">Pematangan aktif dimulai. Daya simpan 5-7 hari. Siap didistribusikan ke pasar lokal atau agen grosir.</p>
-                    </div>
-                </div>
-
-                <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-100 flex items-center gap-3.5">
-                    <div class="w-10 h-10 rounded-xl bg-amber-500 text-white font-extrabold flex items-center justify-center shrink-0">5</div>
-                    <div>
-                        <h4 class="text-sm font-bold text-amber-950">Kuning Matang Penuh (Ready to Eat)</h4>
-                        <p class="text-xs text-amber-700">Kuning cerah merata, aroma harum dan rasa manis optimal. Siap dikonsumsi atau dipajang di etalase ritel.</p>
-                    </div>
-                </div>
-
-                <div class="p-3.5 rounded-2xl bg-orange-50 border border-orange-100 flex items-center gap-3.5">
-                    <div class="w-10 h-10 rounded-xl bg-orange-600 text-white font-extrabold flex items-center justify-center shrink-0">7</div>
-                    <div>
-                        <h4 class="text-sm font-bold text-orange-950">Terlalu Matang / Senesens</h4>
-                        <p class="text-xs text-orange-700">Bintik cokelat dominan, tekstur sangat lembut. Gula maksimal. Sangat cocok diolah jadi selai, cake, atau keripik.</p>
-                    </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    @foreach($cultivarsList as $c)
+                        <div class="p-4 rounded-2xl border border-slate-200/90 bg-slate-50/60 hover:bg-white hover:shadow-md hover:border-skybrand-400 transition-all space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <h4 class="font-extrabold text-sm text-slate-900">{{ $c['name'] }}</h4>
+                                <span class="w-2 h-2 rounded-full bg-electric-500"></span>
+                            </div>
+                            <span class="inline-block text-[10px] font-bold text-skybrand-600 bg-skybrand-50 px-2 py-0.5 rounded-full border border-skybrand-100">{{ $c['tag'] }}</span>
+                            <p class="text-xs text-slate-600 leading-relaxed">{{ $c['desc'] }}</p>
+                        </div>
+                    @endforeach
                 </div>
             </div>
 
-            <div class="mt-6 pt-4 border-t border-slate-100 text-center">
-                <button type="button" onclick="closeGuideModal()" class="w-full bg-slate-800 hover:bg-slate-900 text-white py-2.5 rounded-xl text-sm font-semibold transition">
-                    Tutup Panduan
+            <div class="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
+                <button type="button" onclick="closeCatalogModal()" class="px-6 py-2.5 rounded-full bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition">
+                    Tutup Katalog
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- AI Processing Loading Modal -->
-    <div id="loadingOverlay" class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-3xl max-w-sm w-full p-8 text-center shadow-2xl border border-slate-100">
-            <div class="relative w-20 h-20 mx-auto mb-6">
-                <div class="absolute inset-0 rounded-full border-4 border-emerald-200 border-t-emerald-600 animate-spin"></div>
-                <div class="absolute inset-2 rounded-full bg-emerald-50 flex items-center justify-center text-3xl">
+    <!-- Loading Modal Overlay -->
+    <div id="loadingOverlay" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl border border-slate-100 text-center space-y-5 animate-in fade-in zoom-in duration-200">
+            <div class="relative w-20 h-20 mx-auto">
+                <div class="absolute inset-0 rounded-full border-4 border-skybrand-200 animate-ping opacity-30"></div>
+                <div class="w-20 h-20 rounded-full border-4 border-skybrand-600 border-t-electric-500 animate-spin"></div>
+                <div class="absolute inset-0 flex items-center justify-center text-2xl font-bold text-skybrand-600">
                     🍌
                 </div>
             </div>
-            <h3 class="text-lg font-bold text-slate-800 mb-1">Menganalisis Sampel Pisang...</h3>
-            <p class="text-xs text-slate-500 mb-4" id="loadingText">Mengekstraksi fitur warna CIE L*a*b* & inferensi MobileNetV2</p>
+
+            <div class="space-y-1.5">
+                <h3 class="text-lg font-black text-slate-900 tracking-tight">Menganalisis Sampel...</h3>
+                <p id="loadingStatusText" class="text-xs text-slate-500 h-5 transition-all">
+                    Tahap 1: Praperlakuan Citra Digital...
+                </p>
+            </div>
+
             <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                <div class="bg-gradient-to-r from-emerald-500 to-banana-400 h-full w-2/3 animate-pulse rounded-full"></div>
+                <div id="loadingProgressBar" class="h-full bg-gradient-to-r from-skybrand-500 to-electric-500 rounded-full transition-all duration-300 w-1/4"></div>
             </div>
         </div>
     </div>
 
     <script>
-        function openGuideModal() {
-            document.getElementById('guideModal').classList.remove('hidden');
+        function openCatalogModal() {
+            document.getElementById('catalogModal').classList.remove('hidden');
         }
-        function closeGuideModal() {
-            document.getElementById('guideModal').classList.add('hidden');
-        }
-        function showLoading() {
-            document.getElementById('loadingOverlay').classList.remove('hidden');
+        function closeCatalogModal() {
+            document.getElementById('catalogModal').classList.add('hidden');
         }
     </script>
     @stack('scripts')
