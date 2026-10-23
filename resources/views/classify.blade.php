@@ -96,14 +96,14 @@
                 <p class="text-[11px] text-slate-300 mt-1 leading-tight">Ambon, Cavendish, Kepok, Raja, dll.</p>
             </div>
 
-            <!-- Card 3: Electric Lime Centerpiece Card -->
+            <!-- Card 3: Dual Mode Input (Gambar & Kamera Realtime) -->
             <div class="w-44 sm:w-48 lg:w-52 p-4 sm:p-5 rounded-3xl bg-electric-500 text-slate-950 text-left shrink-0 shadow-2xl scale-105 hover:scale-110 transition duration-300 border border-electric-400">
                 <div class="flex items-center justify-between">
-                    <span class="text-[10px] uppercase font-extrabold tracking-wider text-slate-800">Akurasi Uji</span>
-                    <span class="px-2 py-0.5 rounded-full bg-slate-950 text-white text-[9px] font-bold">TERVALIDASI</span>
+                    <span class="text-[10px] uppercase font-extrabold tracking-wider text-slate-800">Mode Input</span>
+                    <span class="px-2 py-0.5 rounded-full bg-slate-950 text-white text-[9px] font-bold">REAL-TIME</span>
                 </div>
-                <strong class="text-2xl sm:text-3xl font-black block mt-0.5 tracking-tight">98.4%</strong>
-                <p class="text-xs text-slate-900 font-semibold mt-1 leading-tight">Single-Pass inference ~0.45s.</p>
+                <strong class="text-xl sm:text-2xl font-black block mt-0.5 tracking-tight leading-tight">Gambar & Kamera</strong>
+                <p class="text-xs text-slate-900 font-semibold mt-1 leading-tight">Klasifikasi via unggah gambar dan kamera real-time.</p>
             </div>
 
             <!-- Card 4: CIE Lab -->
