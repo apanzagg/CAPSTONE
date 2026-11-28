@@ -30,7 +30,7 @@ Yang dikerjakan skrip:
 2. Mengirim `train_bananaid.ipynb` sebagai notebook privat `<username>/training-varietas-pisang-bananaid`, lalu
    menjalankannya dengan GPU T4. Satu run memakan waktu sekitar 10–20 menit.
 3. Mengecek status setiap menit sampai notebook selesai, lalu mengunduh output ke `training/hasil/<tanggal-jam>/`.
-4. Dengan `--pasang`: menyalin `model_varietas.pth` dan `classes_varietas.json` ke `CAPSTONE-main/ai_services/`.
+4. Dengan `--pasang`: menyalin `model_varietas.pth` dan `classes_varietas.json` ke `ai_services/`.
    Model sebelumnya dicadangkan ke `training/hasil/cadangan_<tanggal-jam>/`.
 
 Tanpa `--pasang`, model hanya diunduh. Periksa ringkasannya dulu, lalu pasang dengan

@@ -19,7 +19,7 @@ GitHub bisa tetap digunakan untuk menyimpan kode. Untuk deployment pertama, pake
 Buka PowerShell. Ganti nilai `$server` dengan DNS dari Azure dan `$key` dengan lokasi kunci yang kamu unduh.
 
 ```powershell
-Set-Location 'C:\Users\Panzuy\Desktop\CP 12 YANG INI FIKS\CAPSTONE-main'
+Set-Location 'C:\Users\Panzuy\Desktop\CP 12 YANG INI FIKS'
 $server = 'GANTI-DENGAN-DNS-LENGKAP-DARI-AZURE'
 $key = "$env:USERPROFILE\Downloads\capstone-pisang_key.pem"
 $paket = Join-Path $env:TEMP 'capstone-pisang-deploy.tar.gz'

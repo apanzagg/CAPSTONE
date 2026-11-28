@@ -4,7 +4,7 @@ Langkah:
   1. Unggah BananaID sebagai dataset privat di akun Kaggle Anda (hanya sekali, dilewati jika sudah ada).
   2. Kirim notebook train_bananaid.ipynb ke Kaggle dan jalankan dengan GPU T4.
   3. Tunggu sampai selesai, lalu unduh hasilnya ke training/hasil/<tanggal-jam>/.
-  4. (Opsional, --pasang) Salin model baru ke CAPSTONE-main/ai_services/ (model lama dicadangkan).
+  4. (Opsional, --pasang) Salin model baru ke ai_services/ (model lama dicadangkan).
 
 Syarat: paket `kaggle` terpasang dan token API ada di ~/.kaggle (access_token atau kaggle.json).
 Akun Kaggle harus sudah verifikasi nomor HP agar GPU dan Internet bisa dipakai.
@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRAINING_DIR = os.path.join(ROOT, "training")
 NOTEBOOK = os.path.join(TRAINING_DIR, "train_bananaid.ipynb")
 DATASET_ZIP = os.path.join(ROOT, "dataset", "bananaid", "Banana_Variety_Dataset.zip")
-AI_SERVICES = os.path.join(ROOT, "CAPSTONE-main", "ai_services")
+AI_SERVICES = os.path.join(ROOT, "ai_services")
 
 DATASET_SLUG = "bananaid-varietas-pisang"
 DATASET_TITLE = "BananaID Varietas Pisang"
@@ -180,7 +180,7 @@ def pasang(folder):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--pasang", action="store_true", help="salin model baru ke CAPSTONE-main/ai_services")
+    ap.add_argument("--pasang", action="store_true", help="salin model baru ke ai_services")
     ap.add_argument("--unduh-saja", action="store_true", help="jangan training, hanya unduh hasil run terakhir")
     ap.add_argument("--perbarui-dataset", action="store_true", help="unggah ulang BananaID sebagai versi baru")
     args = ap.parse_args()
