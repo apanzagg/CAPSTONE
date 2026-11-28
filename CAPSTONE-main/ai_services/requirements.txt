@@ -1,0 +1,12 @@
+# Dependensi Python untuk ai_services/predict.py (inferensi CPU).
+# Pasang dengan: python -m pip install -r ai_services/requirements.txt
+# Teruji dengan Python 3.14, torch 2.15.0+cpu, torchvision 0.29.2+cpu, opencv-python-headless 5.0.0.93,
+# pillow 13.0.0, numpy 2.5.4.
+
+# Versi CPU PyTorch (jauh lebih kecil daripada versi CUDA; server tanpa GPU cukup memakai ini)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+torchvision>=0.17
+opencv-python-headless>=4.8
+pillow>=10.0
+numpy>=1.24

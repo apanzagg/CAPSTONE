@@ -1,0 +1,20 @@
+@import 'tailwindcss' source(none);
+
+@source '../views';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views';
+
+@theme {
+    --font-sans: 'Segoe UI', system-ui, sans-serif;
+    --color-electric-300: #faf0bd;
+    --color-electric-400: #eed461;
+    --color-electric-500: #f1d567;
+    --color-electric-600: #d2b83f;
+    --color-skybrand-50: #eff5ed;
+    --color-skybrand-100: #dbe9db;
+    --color-skybrand-200: #c7dcc8;
+    --color-skybrand-400: #7ba688;
+    --color-skybrand-500: #49815f;
+    --color-skybrand-600: #326348;
+    --color-skybrand-700: #244c37;
+    --color-skybrand-900: #163725;
+}

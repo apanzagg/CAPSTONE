@@ -1,58 +1,62 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Capstone: Klasifikasi Varietas Pisang Berbasis Web
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**Implementasi Pengolahan Citra Digital untuk Klasifikasi Jenis Pisang secara Real-Time Berbasis Web**
+Program Studi Informatika, Fakultas Teknik, Universitas Bengkulu, 2026.
 
-## About Laravel
+Aplikasi web ini memperkirakan varietas pisang dari sebuah foto, baik yang diunggah maupun diambil dengan kamera. Model
+ResNet-50 mengenali **5 varietas dari dataset BananaID**: Ambon, Cavendish, Kepok (Saba), Mas, dan Raja. Hasilnya
+dilengkapi tiga kandidat teratas, analisis warna CIE L\*a\*b\*, visualisasi empat tahapan pengolahan citra, filter citra
+bukan pisang, dan riwayat pengujian.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Isi folder
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+| Folder | Isi |
+|---|---|
+| `laporan/` | Laporan capstone (`.docx`) beserta seluruh gambarnya |
+| `CAPSTONE-main/` | Aplikasi web (Laravel 13 + modul AI Python). Panduan instalasi dan hosting ada di [`CAPSTONE-main/README.md`](CAPSTONE-main/README.md) |
+| `training/` | Notebook pelatihan, skrip yang menjalankannya otomatis di Kaggle (GPU T4), dan hasil pelatihan |
+| `dataset/bananaid/` | Dataset BananaID asli (`Banana_Variety_Dataset.zip`), dipakai oleh skrip training |
+| `_arsip/` | Bukti audit, pembanding model lama, dan foto uji yang dirujuk laporan |
+| `.venv/` | Lingkungan Python lokal untuk inferensi dan pelatihan |
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Hasil utama
 
-## Learning Laravel
+- Akurasi **97,4%** (F1 makro 0,968) pada 392 foto dari 98 buah BananaID yang tidak pernah dipakai pelatihan.
+  Pembagian datanya per buah, jadi keempat sisi satu buah selalu berada di bagian yang sama.
+- Detail pengujian (per varietas, ketahanan terhadap kondisi foto, filter bukan-pisang, black-box, dan waktu proses)
+  ada di Bab III laporan.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Menjalankan aplikasi (ringkas)
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Pada laptop proyek, jalankan `CAPSTONE-main/serve.bat` untuk membuka server lokal.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Kebutuhan: PHP 8.3+, Composer, dan Python 3.10+.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+cd CAPSTONE-main
+composer install
+copy .env.example .env
+php artisan key:generate
+python -m venv .venv
+.venv\Scripts\python -m pip install -r ai_services/requirements.txt
+if not exist database\database.sqlite type nul > database\database.sqlite
+php artisan migrate
+php artisan storage:link
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Setelah itu, isi `PYTHON_PATH` di `.env` dengan path Python dari venv tersebut, lalu buka <http://127.0.0.1:8000>.
 
-## Contributing
+## Melatih ulang model
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Lihat [`training/README.md`](training/README.md). Ringkasnya:
 
-## Code of Conduct
+```bash
+python training/kaggle_train.py --pasang
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Sumber data
 
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Mutrofin, S., Fatichah, C., Yuniarti, A., & Setiawan, E. (2025). *BananaID: An image dataset of banana varieties and
+ripeness stages in Indonesia designed for classification* (Version 1) [Dataset]. Mendeley Data.
+https://doi.org/10.17632/h6n5srjjyw.1 (lisensi CC BY 4.0).
