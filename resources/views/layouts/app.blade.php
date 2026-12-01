@@ -6,7 +6,7 @@
     <title>@yield('title', 'Banana Classification - Sistem Klasifikasi Varietas Pisang')</title>
     
     <link rel="stylesheet" href="{{ asset('css/compiled/app.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/field.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/field.css') }}?v={{ file_exists(public_path('css/field.css')) ? filemtime(public_path('css/field.css')) : '1' }}">
     @stack('styles')
 </head>
 <body class="flex flex-col min-h-full bg-slate-50 text-slate-800 antialiased selection:bg-electric-500 selection:text-slate-950">

@@ -39,6 +39,7 @@ return [
     'python' => [
         'path' => env('PYTHON_PATH', 'python'),
         'timeout' => (int) env('PYTHON_TIMEOUT', 180),
+        'server_url' => env('PYTHON_SERVER_URL', 'http://127.0.0.1:5050/predict'),
     ],
 
 ];

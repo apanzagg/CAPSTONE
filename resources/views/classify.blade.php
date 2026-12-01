@@ -64,6 +64,26 @@
 
             <!-- Mode 1: Drag & Drop Area -->
             <div id="uploadContainer">
+                <aside id="uploadPhotoGuide" class="photo-guide-box" aria-label="Tips Pengambilan Gambar Pisang">
+                    <div class="photo-guide-head">
+                        <span class="photo-guide-icon" aria-hidden="true">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </span>
+                        <div>
+                            <h3 class="photo-guide-title">Tips Pengambilan Gambar Pisang</h3>
+                            <p class="photo-guide-lead">Gunakan background polos dan pencahayaan cukup agar deteksi serta warna pisang terbaca optimal.</p>
+                        </div>
+                    </div>
+                    <ul class="photo-guide-list">
+                        <li>Background polos (putih, abu-abu, atau netral).</li>
+                        <li>Cahaya cukup, tanpa bayangan gelap.</li>
+                        <li>Seluruh bagian pisang masuk ke dalam gambar.</li>
+                        <li>Objek jelas, tidak tertutup benda lain.</li>
+                    </ul>
+                </aside>
+
                 <div id="dropzone" 
                      onclick="document.getElementById('imageInput').click()"
                      ondragover="handleDragOver(event)" 
@@ -94,8 +114,10 @@
                     </div>
 
                     <!-- Selected Image Preview -->
-                    <div id="previewContainer" class="hidden relative max-w-sm mx-auto">
-                        <img id="previewImage" src="" alt="Pratinjau Sampel" class="rounded-2xl max-h-72 mx-auto object-cover shadow-lg border border-slate-200">
+                    <div id="previewContainer" class="hidden relative max-w-xs mx-auto text-center">
+                        <div class="preview-square-box banana-square-frame-light rounded-2xl shadow-lg border border-slate-200">
+                            <img id="previewImage" src="" alt="Pratinjau Sampel" class="w-full h-full object-contain">
+                        </div>
                         <button type="button" onclick="event.stopPropagation(); resetImage();" 
                                 class="mt-3 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-slate-900 hover:bg-rose-600 text-white text-xs font-semibold transition shadow-sm">
                             ✕ Ganti Foto
@@ -107,8 +129,28 @@
 
             <!-- Mode 2: Camera Stream -->
             <div id="cameraContainer" class="hidden space-y-4">
-                <div class="relative bg-slate-950 rounded-3xl overflow-hidden aspect-video max-h-80 mx-auto flex items-center justify-center border border-slate-800 shadow-inner">
-                    <video id="webcam" autoplay playsinline class="w-full h-full object-cover hidden"></video>
+                <aside id="cameraPhotoGuide" class="photo-guide-box" aria-label="Tips Pengambilan Gambar Kamera">
+                    <div class="photo-guide-head">
+                        <span class="photo-guide-icon" aria-hidden="true">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </span>
+                        <div>
+                            <h3 class="photo-guide-title">Tips Pengambilan Gambar Pisang</h3>
+                            <p class="photo-guide-lead">Gunakan background polos dan pencahayaan cukup agar deteksi serta warna pisang terbaca optimal.</p>
+                        </div>
+                    </div>
+                    <ul class="photo-guide-list">
+                        <li>Background polos &amp; pencahayaan cukup.</li>
+                        <li>Arahkan kamera stabil ke objek pisang.</li>
+                        <li>Seluruh bagian pisang masuk dalam frame.</li>
+                        <li>Hindari objek lain &amp; bayangan berlebih.</li>
+                    </ul>
+                </aside>
+
+                <div class="camera-square-box relative bg-slate-950 rounded-3xl overflow-hidden flex items-center justify-center border border-slate-800 shadow-inner">
+                    <video id="webcam" autoplay playsinline class="w-full h-full object-contain hidden"></video>
                     <canvas id="cameraCanvas" class="hidden"></canvas>
                     
                     <div id="cameraPlaceholder" class="text-center p-6 space-y-3 text-slate-400">
@@ -124,7 +166,16 @@
                         </button>
                     </div>
 
-                    <img id="cameraPreview" src="" alt="Hasil Foto" class="hidden w-full h-full object-cover">
+                    <img id="cameraPreview" src="" alt="Hasil Foto" class="hidden w-full h-full object-contain">
+                </div>
+
+                <!-- Kontrol Zoom Kamera -->
+                <div id="cameraZoomBar" class="camera-zoom-bar hidden" aria-label="Kontrol Zoom Kamera">
+                    <button type="button" id="zoomOutBtn" onclick="stepCameraZoom(-0.2)" class="camera-zoom-btn" aria-label="Perkecil zoom">−</button>
+                    <input type="range" id="cameraZoomSlider" class="camera-zoom-slider" min="1" max="3" step="0.1" value="1" oninput="setCameraZoom(this.value)" aria-label="Level zoom kamera">
+                    <button type="button" id="zoomInBtn" onclick="stepCameraZoom(0.2)" class="camera-zoom-btn" aria-label="Perbesar zoom">+</button>
+                    <span id="cameraZoomLabel" class="camera-zoom-label">1.0×</span>
+                    <button type="button" id="zoomResetBtn" onclick="setCameraZoom(1)" class="camera-zoom-reset hidden">Reset</button>
                 </div>
 
                 <div id="cameraControls" class="flex flex-wrap items-center justify-center gap-3 hidden">
@@ -287,24 +338,92 @@
         }
     }
 
-    // Camera Sensor Functions
+    // Camera Sensor & Zoom Functions
+    let cameraZoom = 1;
+    let cameraZoomMin = 1;
+    let cameraZoomMax = 3;
+    let hardwareZoomSupported = false;
+
+    function updateZoomUI() {
+        const slider = document.getElementById('cameraZoomSlider');
+        const label = document.getElementById('cameraZoomLabel');
+        const resetBtn = document.getElementById('zoomResetBtn');
+        if (slider) {
+            slider.min = cameraZoomMin;
+            slider.max = cameraZoomMax;
+            slider.value = cameraZoom;
+        }
+        if (label) {
+            label.textContent = `${cameraZoom.toFixed(1)}×`;
+        }
+        if (resetBtn) {
+            resetBtn.classList.toggle('hidden', cameraZoom <= cameraZoomMin + 0.01);
+        }
+    }
+
+    async function setCameraZoom(value) {
+        const parsed = parseFloat(value);
+        if (Number.isNaN(parsed)) return;
+        cameraZoom = Math.min(cameraZoomMax, Math.max(cameraZoomMin, Math.round(parsed * 10) / 10));
+
+        const video = document.getElementById('webcam');
+        const track = videoStream ? videoStream.getVideoTracks()[0] : null;
+
+        if (hardwareZoomSupported && track) {
+            try {
+                await track.applyConstraints({ advanced: [{ zoom: cameraZoom }] });
+                if (video) video.style.transform = '';
+            } catch (_) {
+                hardwareZoomSupported = false;
+                if (video) video.style.transform = `scale(${cameraZoom})`;
+            }
+        } else if (video) {
+            video.style.transform = cameraZoom > 1 ? `scale(${cameraZoom})` : '';
+        }
+
+        updateZoomUI();
+    }
+
+    function stepCameraZoom(delta) {
+        setCameraZoom(cameraZoom + delta);
+    }
+
     async function startCamera() {
         try {
+            stopCamera();
             const video = document.getElementById('webcam');
             const placeholder = document.getElementById('cameraPlaceholder');
             const controls = document.getElementById('cameraControls');
+            const zoomBar = document.getElementById('cameraZoomBar');
             const preview = document.getElementById('cameraPreview');
 
             videoStream = await navigator.mediaDevices.getUserMedia({ 
                 video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } 
             });
+
+            const track = videoStream.getVideoTracks()[0];
+            const caps = track && typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+            if (caps && caps.zoom) {
+                hardwareZoomSupported = true;
+                cameraZoomMin = Math.max(1, Number(caps.zoom.min) || 1);
+                cameraZoomMax = Math.min(5, Number(caps.zoom.max) || 3);
+            } else {
+                hardwareZoomSupported = false;
+                cameraZoomMin = 1;
+                cameraZoomMax = 3;
+            }
+            cameraZoom = cameraZoomMin;
+
             video.srcObject = videoStream;
+            video.style.transform = '';
             video.classList.remove('hidden');
             placeholder.classList.add('hidden');
             preview.classList.add('hidden');
             controls.classList.remove('hidden');
+            if (zoomBar) zoomBar.classList.remove('hidden');
             document.getElementById('snapBtn').classList.remove('hidden');
             document.getElementById('retakeBtn').classList.add('hidden');
+            updateZoomUI();
         } catch (err) {
             alert('Akses sensor kamera tidak diizinkan: ' + err.message);
         }
@@ -316,11 +435,23 @@
         const preview = document.getElementById('cameraPreview');
         const snapBtn = document.getElementById('snapBtn');
         const retakeBtn = document.getElementById('retakeBtn');
+        const zoomBar = document.getElementById('cameraZoomBar');
 
-        canvas.width = video.videoWidth || 640;
-        canvas.height = video.videoHeight || 480;
+        const vw = video.videoWidth || 640;
+        const vh = video.videoHeight || 480;
+        canvas.width = vw;
+        canvas.height = vh;
         const context = canvas.getContext('2d');
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        if (!hardwareZoomSupported && cameraZoom > 1) {
+            const sw = vw / cameraZoom;
+            const sh = vh / cameraZoom;
+            const sx = (vw - sw) / 2;
+            const sy = (vh - sh) / 2;
+            context.drawImage(video, sx, sy, sw, sh, 0, 0, vw, vh);
+        } else {
+            context.drawImage(video, 0, 0, vw, vh);
+        }
 
         canvas.toBlob(function(blob) {
             const file = new File([blob], 'spesimen-kamera.jpg', { type: 'image/jpeg' });
@@ -333,6 +464,7 @@
             video.classList.add('hidden');
             snapBtn.classList.add('hidden');
             retakeBtn.classList.remove('hidden');
+            if (zoomBar) zoomBar.classList.add('hidden');
 
             stopCamera();
         }, 'image/jpeg', 0.95);
@@ -343,6 +475,15 @@
     }
 
     function stopCamera() {
+        const video = document.getElementById('webcam');
+        const zoomBar = document.getElementById('cameraZoomBar');
+        if (video) {
+            video.style.transform = '';
+        }
+        if (zoomBar) {
+            zoomBar.classList.add('hidden');
+        }
+        cameraZoom = 1;
         if (videoStream) {
             videoStream.getTracks().forEach(track => track.stop());
             videoStream = null;
@@ -376,7 +517,7 @@
         }
 
         const stages = [
-            { text: "Tahap 1: Praperlakuan Citra (Resize 224×224)...", width: "25%" },
+            { text: "Tahap 1: Praperlakuan Citra (Letterbox 224×224)...", width: "25%" },
             { text: "Tahap 2: Ekstraksi Spektrum CIE L*a*b*...", width: "50%" },
             { text: "Tahap 3: Segmentasi Masking Biner & Kontur...", width: "75%" },
             { text: "Tahap 4: Inferensi ResNet-50 5 Varietas...", width: "95%" }

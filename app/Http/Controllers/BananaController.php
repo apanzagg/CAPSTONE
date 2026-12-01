@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\BananaClassification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 
@@ -36,27 +37,45 @@ class BananaController extends Controller
         $path = $request->file('image')->store('bananas', 'public');
         $fullPath = Storage::disk('public')->path($path);
 
-        // 3. Jalankan script Python via Process Facade.
-        //    Perintah berbentuk array agar path yang mengandung spasi tetap aman di Windows maupun Linux.
-        $pythonPath = config('services.python.path', 'python');
-        $scriptPath = base_path('ai_services/predict.py');
-
-        $env = ['PYTHONHASHSEED' => '0', 'PYTHONIOENCODING' => 'utf-8'];
-        if (PHP_OS_FAMILY === 'Windows') {
-            $env += [
-                'SYSTEMROOT' => getenv('SYSTEMROOT') ?: 'C:\\Windows',
-                'WINDIR' => getenv('WINDIR') ?: 'C:\\Windows',
-            ];
+        // 3. Jalankan inferensi AI: utamakan server lokal persisten (cepat, model sudah di memori),
+        //    lalu fallback otomatis ke skrip Python via Process Facade bila server belum aktif atau saat unit test.
+        $aiOutput = null;
+        $serverUrl = config('services.python.server_url');
+        if (! app()->runningUnitTests() && is_string($serverUrl) && $serverUrl !== '') {
+            try {
+                $response = Http::connectTimeout(1)->timeout($timeout)->post($serverUrl, [
+                    'image_path' => $fullPath,
+                ]);
+                if ($response->successful()) {
+                    $aiOutput = $response->json();
+                }
+            } catch (\Throwable $e) {
+                $aiOutput = null;
+            }
         }
 
-        $result = Process::timeout($timeout)->env($env)->run([$pythonPath, $scriptPath, $fullPath]);
+        if (! is_array($aiOutput)) {
+            // Perintah berbentuk array agar path yang mengandung spasi tetap aman di Windows maupun Linux.
+            $pythonPath = config('services.python.path', 'python');
+            $scriptPath = base_path('ai_services/predict.py');
 
-        if ($result->failed()) {
-            return back()->with('error', 'Gagal memproses gambar: '.($result->errorOutput() ?: $result->output()));
+            $env = ['PYTHONHASHSEED' => '0', 'PYTHONIOENCODING' => 'utf-8'];
+            if (PHP_OS_FAMILY === 'Windows') {
+                $env += [
+                    'SYSTEMROOT' => getenv('SYSTEMROOT') ?: 'C:\\Windows',
+                    'WINDIR' => getenv('WINDIR') ?: 'C:\\Windows',
+                ];
+            }
+
+            $result = Process::timeout($timeout)->env($env)->run([$pythonPath, $scriptPath, $fullPath]);
+
+            if ($result->failed()) {
+                return back()->with('error', 'Gagal memproses gambar: '.($result->errorOutput() ?: $result->output()));
+            }
+
+            // 4. Decode JSON output dari Python
+            $aiOutput = json_decode(trim($result->output()), true);
         }
-
-        // 4. Decode JSON output dari Python
-        $aiOutput = json_decode(trim($result->output()), true);
 
         if (! $aiOutput || isset($aiOutput['error'])) {
             return back()->with('error', $aiOutput['error'] ?? 'Gagal membaca respon inferensi AI');
@@ -66,6 +85,9 @@ class BananaController extends Controller
         $cieData = array_merge($aiOutput['cie_lab'] ?? [], [
             'top3_cultivars' => $aiOutput['top3_cultivars'] ?? [],
             'rejection_reason' => $aiOutput['rejection_reason'] ?? null,
+            'image_warning' => $aiOutput['image_warning'] ?? null,
+            'is_edge_clipped' => $aiOutput['is_edge_clipped'] ?? false,
+            'preprocessing_info' => $aiOutput['preprocessing_info'] ?? null,
             'pipeline_stages' => $aiOutput['pipeline_stages'] ?? [],
             'cultivar_info' => $aiOutput['cultivar_info'] ?? [],
         ]);
@@ -80,11 +102,12 @@ class BananaController extends Controller
 
         $top3_cultivars = $aiOutput['top3_cultivars'] ?? [];
         $rejection_reason = $aiOutput['rejection_reason'] ?? null;
+        $image_warning = $aiOutput['image_warning'] ?? null;
         $is_banana = $aiOutput['is_banana'] ?? ($aiOutput['cultivar_name'] !== 'Bukan Buah Pisang');
         $pipeline_stages = $aiOutput['pipeline_stages'] ?? [];
         $cultivar_info = $aiOutput['cultivar_info'] ?? [];
 
-        return view('result', compact('classification', 'top3_cultivars', 'rejection_reason', 'is_banana', 'pipeline_stages', 'cultivar_info'));
+        return view('result', compact('classification', 'top3_cultivars', 'rejection_reason', 'image_warning', 'is_banana', 'pipeline_stages', 'cultivar_info'));
     }
 
     public function history(Request $request)
@@ -149,6 +172,7 @@ class BananaController extends Controller
             ],
         ];
         $rejection_reason = $cieData['rejection_reason'] ?? $classification->recommendation;
+        $image_warning = $cieData['image_warning'] ?? null;
         $is_banana = $classification->cultivar_name !== 'Bukan Buah Pisang';
         $pipeline_stages = $cieData['pipeline_stages'] ?? [];
         $cultivar_info = $cieData['cultivar_info'] ?? [];
@@ -157,9 +181,9 @@ class BananaController extends Controller
         if (empty($pipeline_stages) && $classification->image_path) {
             $baseName = pathinfo($classification->image_path, PATHINFO_FILENAME);
             $stageFiles = [
-                1 => ['file' => "bananas/{$baseName}_stage1_prep.jpg", 'title' => 'Tahap 1: Praperlakuan Citra (Image Preprocessing)', 'subtitle' => 'Normalisasi Tensor & Bilinear Interpolation', 'desc' => 'Penskalaan resolusi ke matriks 224×224 piksel dengan interpolasi bilinear dan reduksi noise.'],
+                1 => ['file' => "bananas/{$baseName}_stage1_prep.jpg", 'title' => 'Tahap 1: Praperlakuan Citra (Image Preprocessing)', 'subtitle' => 'Letterbox 224×224 (Rasio Aspek Terjaga)', 'desc' => 'Penskalaan proporsional ke dalam kanvas 224×224 piksel dengan padding netral tanpa memotong bagian pisang.'],
                 2 => ['file' => "bananas/{$baseName}_stage2_cielab.jpg", 'title' => 'Tahap 2: Transformasi Ruang Warna CIE L*a*b*', 'subtitle' => 'Pemisahan Kanal Kecerahan & Kromatisitas', 'desc' => 'Konversi dari model RGB ke ruang warna seragam perseptual CIE L*a*b* untuk analisis pigmen.'],
-                3 => ['file' => "bananas/{$baseName}_stage3_seg.jpg", 'title' => 'Tahap 3: Segmentasi Masking Biner (Otsu)', 'subtitle' => 'Isolasi Foreground Buah dari Latar Belakang', 'desc' => 'Penerapan ambang batas otomatis pada kanal a*/b* untuk memisahkan objek pisang.'],
+                3 => ['file' => "bananas/{$baseName}_stage3_seg.jpg", 'title' => 'Tahap 3: Segmentasi Masking Warna Buah', 'subtitle' => 'Isolasi Foreground Buah dari Latar Belakang', 'desc' => 'Penerapan ambang batas warna dan morfologi OpenCV untuk memisahkan objek pisang secara utuh.'],
                 4 => ['file' => "bananas/{$baseName}_stage4_contour.jpg", 'title' => 'Tahap 4: Ekstraksi Kontur & Rusuk Buah', 'subtitle' => 'Delineasi Fitur Geometris Morfologi', 'desc' => 'Deteksi kontur luar dan analisis kurvatura sudut rusuk pisang untuk evaluasi varietas.'],
             ];
             foreach ($stageFiles as $step => $stg) {
@@ -175,6 +199,6 @@ class BananaController extends Controller
             }
         }
 
-        return view('result', compact('classification', 'top3_cultivars', 'rejection_reason', 'is_banana', 'pipeline_stages', 'cultivar_info'));
+        return view('result', compact('classification', 'top3_cultivars', 'rejection_reason', 'image_warning', 'is_banana', 'pipeline_stages', 'cultivar_info'));
     }
 }

@@ -1,6 +1,7 @@
 import sys
 import json
 import os
+import threading
 import cv2
 import numpy as np
 import torch
@@ -21,6 +22,176 @@ MIN_YAKIN_WARNA_KHAS = 0.5
 # Pada buah BananaID yang disisihkan, pisang terlalu matang yang tertolak aturan kusam diprediksi dengan keyakinan
 # 0,81-0,93, sedangkan gambar kusam bukan pisang (abu-abu, gelap, cokelat polos) hanya 0,23-0,29.
 MIN_YAKIN_PISANG_KUSAM = 0.80
+
+# Standar praperlakuan letterbox 224x224 (menjaga rasio aspek & keutuhan objek pisang)
+TARGET_INPUT_SIZE = 224
+LETTERBOX_INNER_SIZE = 216  # Menyisakan ruang kosong minimal 4 px di tiap sisi kanvas 224x224
+NEUTRAL_PAD_COLOR = (200, 200, 200)  # Abu-abu netral konsisten (achromatic)
+EDGE_WARNING_MESSAGE = (
+    "Objek pisang terlihat kurang utuh atau terlalu dekat dengan tepi gambar. "
+    "Silakan ambil ulang gambar dengan memastikan seluruh bagian pisang masuk ke dalam frame."
+)
+
+
+def load_oriented_rgb(image_path):
+    """Muat citra dengan orientasi EXIF yang benar dan komposit alfa ke latar netral."""
+    pil_raw = ImageOps.exif_transpose(Image.open(image_path))
+    if pil_raw.mode in ("RGBA", "LA") or (pil_raw.mode == "P" and "transparency" in pil_raw.info):
+        rgba = pil_raw.convert("RGBA")
+        bg = Image.new("RGBA", rgba.size, (*NEUTRAL_PAD_COLOR, 255))
+        return Image.alpha_composite(bg, rgba).convert("RGB")
+    return pil_raw.convert("RGB")
+
+
+def letterbox_resize(
+    pil_img,
+    target_size=TARGET_INPUT_SIZE,
+    inner_size=LETTERBOX_INNER_SIZE,
+    pad_color=NEUTRAL_PAD_COLOR,
+    max_upscale=1.0,
+):
+    """
+    Resize citra dengan aspect ratio preservation (letterbox/padding) ke kanvas target_size x target_size.
+    Seluruh objek dipertahankan utuh tanpa crop dan tanpa pembesaran berlebih.
+    """
+    orig_w, orig_h = pil_img.size
+    if orig_w <= 0 or orig_h <= 0:
+        raise ValueError("Dimensi citra tidak valid.")
+
+    scale = min(inner_size / float(orig_w), inner_size / float(orig_h), max_upscale)
+    new_w = max(1, int(round(orig_w * scale)))
+    new_h = max(1, int(round(orig_h * scale)))
+
+    resample = Image.Resampling.BILINEAR if hasattr(Image, "Resampling") else Image.BILINEAR
+    resized = pil_img.resize((new_w, new_h), resample)
+
+    canvas = Image.new("RGB", (target_size, target_size), pad_color)
+    pad_left = (target_size - new_w) // 2
+    pad_top = (target_size - new_h) // 2
+    canvas.paste(resized, (pad_left, pad_top))
+
+    meta = {
+        "orig_width": orig_w,
+        "orig_height": orig_h,
+        "resized_width": new_w,
+        "resized_height": new_h,
+        "pad_left": pad_left,
+        "pad_top": pad_top,
+        "pad_right": target_size - new_w - pad_left,
+        "pad_bottom": target_size - new_h - pad_top,
+        "scale": round(scale, 4),
+    }
+    return canvas, meta
+
+
+def detect_banana_mask_and_geometry(img_bgr):
+    """
+    Deteksi mask dan kontur objek pisang menggunakan OpenCV dengan morphological closing,
+    pengisian lubang internal, bounding box aman bermargin (clamped), serta pemeriksaan
+    kedekatan/terpotongnya objek terhadap tepi gambar asli.
+    """
+    h, w = img_bgr.shape[:2]
+    total_pixels = h * w
+    hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
+
+    mask_y = cv2.inRange(hsv, np.array([19, 35, 35]), np.array([35, 255, 255]))
+    mask_g = cv2.inRange(hsv, np.array([36, 25, 25]), np.array([85, 255, 255]))
+    mask_primary = mask_y | mask_g
+
+    # Sertakan spektrum kuning-jingga hangat (mis. Pisang Raja / ujung matang) yang terhubung ke pisang,
+    # hanya jika tepi latar tidak didominasi warna hangat tersebut (menghindari meja kayu ikut tersegmentasi).
+    mask_warm = cv2.inRange(hsv, np.array([13, 55, 50]), np.array([18, 255, 255]))
+    border_strip = np.concatenate([mask_warm[0, :], mask_warm[-1, :], mask_warm[:, 0], mask_warm[:, -1]])
+    border_warm_ratio = float(np.count_nonzero(border_strip)) / max(1, len(border_strip))
+
+    if border_warm_ratio < 0.20 and cv2.countNonZero(mask_primary) > 0:
+        k_dil = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
+        near_primary = cv2.dilate(mask_primary, k_dil)
+        mask_raw = mask_primary | (mask_warm & near_primary)
+    else:
+        mask_raw = mask_primary
+
+    k_size = max(5, int(min(h, w) * 0.025) | 1)
+    k_close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_size, k_size))
+    k_open = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    mask_morph = cv2.morphologyEx(mask_raw, cv2.MORPH_CLOSE, k_close)
+    mask_morph = cv2.morphologyEx(mask_morph, cv2.MORPH_OPEN, k_open)
+
+    contours, _ = cv2.findContours(mask_morph, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    min_area = max(120, int(total_pixels * 0.005))
+    kept = [c for c in contours if cv2.contourArea(c) >= min_area]
+    if kept:
+        max_area = max(cv2.contourArea(c) for c in kept)
+        kept = [c for c in kept if cv2.contourArea(c) >= max(min_area, max_area * 0.08)]
+
+    # Fallback untuk pisang sangat matang (cokelat tua) pada latar relatif seragam
+    if not kept:
+        border_lab = cv2.cvtColor(
+            np.vstack([img_bgr[0, :], img_bgr[-1, :], img_bgr[:, 0], img_bgr[:, -1]]).reshape(-1, 1, 3),
+            cv2.COLOR_BGR2LAB,
+        ).reshape(-1, 3).astype(np.float32)
+        bg_lab = np.median(border_lab, axis=0)
+        img_lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+        delta = np.linalg.norm(img_lab - bg_lab, axis=2)
+        fg_mask = ((delta > 20.0).astype(np.uint8)) * 255
+        fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_CLOSE, k_close)
+        fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_OPEN, k_open)
+        fg_contours, _ = cv2.findContours(fg_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        fg_min_area = max(150, int(total_pixels * 0.015))
+        kept = [c for c in fg_contours if cv2.contourArea(c) >= fg_min_area]
+        if kept:
+            max_area = max(cv2.contourArea(c) for c in kept)
+            kept = [c for c in kept if cv2.contourArea(c) >= max(fg_min_area, max_area * 0.15)]
+
+    clean_mask = np.zeros((h, w), dtype=np.uint8)
+    if not kept:
+        return clean_mask, {
+            "has_object": False,
+            "is_edge_clipped": False,
+            "bbox": None,
+            "safe_bbox": None,
+            "margins_px": None,
+        }
+
+    cv2.drawContours(clean_mask, kept, -1, 255, thickness=cv2.FILLED)
+
+    all_pts = np.vstack(kept)
+    bx, by, bw, bh = cv2.boundingRect(all_pts)
+
+    # Tambahkan margin di sekeliling bounding box dan jaga agar tetap berada di dalam batas gambar
+    margin_x = max(8, int(round(bw * 0.10)))
+    margin_y = max(8, int(round(bh * 0.10)))
+    safe_x1 = max(0, bx - margin_x)
+    safe_y1 = max(0, by - margin_y)
+    safe_x2 = min(w, bx + bw + margin_x)
+    safe_y2 = min(h, by + bh + margin_y)
+
+    left_px = bx
+    right_px = w - (bx + bw)
+    top_px = by
+    bottom_px = h - (by + bh)
+
+    edge_thresh_x = max(4, int(round(w * 0.02)))
+    edge_thresh_y = max(4, int(round(h * 0.02)))
+    is_edge_clipped = (
+        left_px < edge_thresh_x
+        or right_px < edge_thresh_x
+        or top_px < edge_thresh_y
+        or bottom_px < edge_thresh_y
+    )
+
+    return clean_mask, {
+        "has_object": True,
+        "is_edge_clipped": bool(is_edge_clipped),
+        "bbox": [int(bx), int(by), int(bw), int(bh)],
+        "safe_bbox": [int(safe_x1), int(safe_y1), int(safe_x2 - safe_x1), int(safe_y2 - safe_y1)],
+        "margins_px": {
+            "left": int(left_px),
+            "right": int(right_px),
+            "top": int(top_px),
+            "bottom": int(bottom_px),
+        },
+    }
 
 def check_is_banana(img_bgr, conf_cult, prob_cult_tensor, L, a, b, max_logit=0.0, top_cultivar=None):
     """
@@ -157,6 +328,63 @@ def check_is_banana(img_bgr, conf_cult, prob_cult_tensor, L, a, b, max_logit=0.0
 
     return True, "Valid", metrics
 
+_MODEL_CACHE = {}
+_MODEL_LOCK = threading.Lock()
+
+
+def _build_dynamic_model(chk, num_classes):
+    state = chk['model_state'] if isinstance(chk, dict) and 'model_state' in chk else chk
+    if 'fc.1.weight' in state:
+        in_feat = state['fc.1.weight'].shape[1]
+    elif 'fc.weight' in state:
+        in_feat = state['fc.weight'].shape[1]
+    elif 'classifier.1.weight' in state:
+        in_feat = state['classifier.1.weight'].shape[1]
+    else:
+        in_feat = 512
+
+    if in_feat == 512:
+        model = models.resnet18(weights=None)
+        if 'fc.1.weight' in state:
+            model.fc = nn.Sequential(nn.Dropout(0.2), nn.Linear(512, num_classes))
+        else:
+            model.fc = nn.Linear(512, num_classes)
+    elif in_feat == 2048:
+        model = models.resnet50(weights=None)
+        if 'fc.1.weight' in state:
+            model.fc = nn.Sequential(nn.Dropout(0.3), nn.Linear(2048, num_classes))
+        else:
+            model.fc = nn.Linear(2048, num_classes)
+    else:
+        model = models.mobilenet_v2(weights=None)
+        model.classifier[1] = nn.Linear(model.classifier[1].in_features, num_classes)
+
+    model.load_state_dict(state)
+    model.eval()
+    return model
+
+
+def get_cached_model(model_path, classes_path, device):
+    """Muat model dan daftar kelas sekali saja per proses (cache otomatis reload bila file berubah)."""
+    mtime = (os.path.getmtime(model_path), os.path.getmtime(classes_path))
+    cache_key = (model_path, classes_path, str(device))
+    with _MODEL_LOCK:
+        cached = _MODEL_CACHE.get(cache_key)
+        if cached and cached["mtime"] == mtime:
+            return cached["model"], cached["classes"]
+
+        with open(classes_path, 'r', encoding='utf-8') as f:
+            cultivar_classes = json.load(f)
+        chk_cult = torch.load(model_path, map_location=device)
+        m_cultivar = _build_dynamic_model(chk_cult, len(cultivar_classes))
+        _MODEL_CACHE[cache_key] = {
+            "mtime": mtime,
+            "model": m_cultivar,
+            "classes": cultivar_classes,
+        }
+        return m_cultivar, cultivar_classes
+
+
 def analyze_banana_image(image_path):
     if not os.path.exists(image_path):
         return {"error": f"File gambar tidak ditemukan: {image_path}"}
@@ -167,14 +395,15 @@ def analyze_banana_image(image_path):
     cultivar_model_path = os.path.join(current_dir, 'model_varietas.pth')
     cultivar_classes_path = os.path.join(current_dir, 'classes_varietas.json')
 
-    # 1. Ekstraksi Metrik Warna CIE L*a*b* menggunakan OpenCV
+    # 1. Muat citra terorientasi EXIF & Ekstraksi Metrik Warna CIE L*a*b* menggunakan OpenCV
     L, a, b = 0.0, 0.0, 0.0
+    pil_img = None
     img_bgr = None
     try:
-        img_bgr = cv2.imread(image_path)
+        pil_img = load_oriented_rgb(image_path)
+        img_bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
         if img_bgr is not None:
-            img_resized = cv2.resize(img_bgr, (300, 300))
-            lab_img = cv2.cvtColor(img_resized, cv2.COLOR_BGR2LAB)
+            lab_img = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
             mean_l, mean_a, mean_b = cv2.mean(lab_img)[:3]
             L = round((mean_l / 255.0) * 100, 2)
             a = round(mean_a - 128, 2)
@@ -187,54 +416,24 @@ def analyze_banana_image(image_path):
     # 2. Fast Single-Model Inference (ResNet50 Varietas Murni)
     if os.path.exists(cultivar_model_path) and os.path.exists(cultivar_classes_path):
         try:
-            with open(cultivar_classes_path, 'r') as f:
-                cultivar_classes = json.load(f)
+            m_cultivar, cultivar_classes = get_cached_model(
+                cultivar_model_path, cultivar_classes_path, device
+            )
 
-            # Ikuti orientasi EXIF (foto HP) seperti cv2.imread, agar model tidak menerima gambar miring
-            pil_img = ImageOps.exif_transpose(Image.open(image_path)).convert('RGB')
+            if pil_img is None:
+                pil_img = load_oriented_rgb(image_path)
+                img_bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
 
-            def load_dynamic_model(chk, num_classes):
-                state = chk['model_state'] if isinstance(chk, dict) and 'model_state' in chk else chk
-                if 'fc.1.weight' in state:
-                    in_feat = state['fc.1.weight'].shape[1]
-                elif 'fc.weight' in state:
-                    in_feat = state['fc.weight'].shape[1]
-                elif 'classifier.1.weight' in state:
-                    in_feat = state['classifier.1.weight'].shape[1]
-                else:
-                    in_feat = 512
+            # Praperlakuan Letterbox 224x224 (aspect ratio preservation + padding netral)
+            # Jangan pernah memakai hasil mask OpenCV sebagai input ResNet-50.
+            letterbox_pil, prep_meta = letterbox_resize(pil_img)
 
-                if in_feat == 512:
-                    model = models.resnet18(weights=None)
-                    if 'fc.1.weight' in state:
-                        model.fc = nn.Sequential(nn.Dropout(0.2), nn.Linear(512, num_classes))
-                    else:
-                        model.fc = nn.Linear(512, num_classes)
-                elif in_feat == 2048:
-                    model = models.resnet50(weights=None)
-                    if 'fc.1.weight' in state:
-                        model.fc = nn.Sequential(nn.Dropout(0.3), nn.Linear(2048, num_classes))
-                    else:
-                        model.fc = nn.Linear(2048, num_classes)
-                else:
-                    model = models.mobilenet_v2(weights=None)
-                    model.classifier[1] = nn.Linear(model.classifier[1].in_features, num_classes)
-
-                model.load_state_dict(state)
-                model.eval()
-                return model
-
-            # Fast Single-Pass Evaluation (Standar ImageNet Cepat & Efisien)
+            # Transformasi Tensor & Normalisasi ImageNet dari citra letterbox 224x224 RGB
             eval_transform = transforms.Compose([
-                transforms.Resize((224, 224)),
                 transforms.ToTensor(),
                 transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
             ])
-            input_tensor = eval_transform(pil_img).unsqueeze(0).to(device)
-
-            # --- Model: 5 Varietas Pisang (dataset BananaID) ---
-            chk_cult = torch.load(cultivar_model_path, map_location=device)
-            m_cultivar = load_dynamic_model(chk_cult, len(cultivar_classes))
+            input_tensor = eval_transform(letterbox_pil).unsqueeze(0).to(device)
 
             with torch.inference_mode():
                 out_cult = m_cultivar(input_tensor)[0]
@@ -316,14 +515,19 @@ def analyze_banana_image(image_path):
                 "nutrisi": "Sumber kalium, serat, dan energi karbohidrat kompleks alami."
             })
 
+            # --- Validasi Keutuhan Objek & Deteksi Mask/Kontur OpenCV ---
+            clean_mask, geom_info = detect_banana_mask_and_geometry(img_bgr)
+            is_edge_clipped = geom_info.get("is_edge_clipped", False)
+            image_warning = EDGE_WARNING_MESSAGE if is_edge_clipped else None
+
             # --- Generate 4 Tahapan Visualisasi Pengolahan Citra Digital (Digital Image Processing Pipeline) ---
             pipeline_stages = []
             try:
                 img_dir = os.path.dirname(image_path)
                 base_name = os.path.splitext(os.path.basename(image_path))[0]
-                
-                # 1. Tahap 1: Praperlakuan (Preprocessing & Resizing 224x224)
-                s1_img = cv2.resize(img_bgr, (224, 224))
+
+                # 1. Tahap 1: Praperlakuan (Letterbox 224x224 dengan Aspect Ratio Preservation)
+                s1_img = cv2.cvtColor(np.array(letterbox_pil), cv2.COLOR_RGB2BGR)
                 s1_file = f"{base_name}_stage1_prep.jpg"
                 cv2.imwrite(os.path.join(img_dir, s1_file), s1_img)
 
@@ -332,20 +536,29 @@ def analyze_banana_image(image_path):
                 s2_file = f"{base_name}_stage2_cielab.jpg"
                 cv2.imwrite(os.path.join(img_dir, s2_file), s2_img)
 
-                # 3. Tahap 3: Segmentasi Masking Warna Buah (HSV Filtering)
-                hsv_s3 = cv2.cvtColor(s1_img, cv2.COLOR_BGR2HSV)
-                mask_y = cv2.inRange(hsv_s3, np.array([19, 35, 35]), np.array([35, 255, 255]))
-                mask_g = cv2.inRange(hsv_s3, np.array([36, 25, 25]), np.array([85, 255, 255]))
-                mask_comb = mask_y | mask_g
-                s3_img = cv2.bitwise_and(s1_img, s1_img, mask=mask_comb if cv2.countNonZero(mask_comb) > 100 else None)
+                # Petakan mask OpenCV dari citra asli ke kanvas letterbox 224x224 yang sama
+                mask_224 = np.zeros((TARGET_INPUT_SIZE, TARGET_INPUT_SIZE), dtype=np.uint8)
+                rw, rh = prep_meta["resized_width"], prep_meta["resized_height"]
+                px, py = prep_meta["pad_left"], prep_meta["pad_top"]
+                if cv2.countNonZero(clean_mask) > 0:
+                    resized_mask = cv2.resize(clean_mask, (rw, rh), interpolation=cv2.INTER_NEAREST)
+                    mask_224[py:py + rh, px:px + rw] = resized_mask
+
+                # 3. Tahap 3: Segmentasi Masking Warna Buah (Visualisasi OpenCV)
+                s3_img = cv2.bitwise_and(s1_img, s1_img, mask=mask_224 if cv2.countNonZero(mask_224) > 100 else None)
                 s3_file = f"{base_name}_stage3_seg.jpg"
                 cv2.imwrite(os.path.join(img_dir, s3_file), s3_img)
 
-                # 4. Tahap 4: Ekstraksi Kontur & Tepi Geometri
-                gray_s4 = cv2.cvtColor(s1_img, cv2.COLOR_BGR2GRAY)
-                edges_s4 = cv2.Canny(gray_s4, 50, 150)
-                contours_s4, _ = cv2.findContours(mask_comb if cv2.countNonZero(mask_comb) > 100 else edges_s4, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                # 4. Tahap 4: Ekstraksi Kontur & Tepi Geometri (tanpa garis tepi padding letterbox)
                 s4_img = s1_img.copy()
+                if cv2.countNonZero(mask_224) > 100:
+                    contours_s4, _ = cv2.findContours(mask_224, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                else:
+                    roi_gray = cv2.cvtColor(s1_img[py:py + rh, px:px + rw], cv2.COLOR_BGR2GRAY)
+                    roi_edges = cv2.Canny(roi_gray, 50, 150)
+                    edges_224 = np.zeros((TARGET_INPUT_SIZE, TARGET_INPUT_SIZE), dtype=np.uint8)
+                    edges_224[py:py + rh, px:px + rw] = roi_edges
+                    contours_s4, _ = cv2.findContours(edges_224, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
                 cv2.drawContours(s4_img, contours_s4, -1, (0, 255, 0), 2)
                 s4_file = f"{base_name}_stage4_contour.jpg"
                 cv2.imwrite(os.path.join(img_dir, s4_file), s4_img)
@@ -354,8 +567,8 @@ def analyze_banana_image(image_path):
                     {
                         "step": 1,
                         "title": "Praperlakuan Citra (Preprocessing)",
-                        "subtitle": "Standardisasi Dimensi Spasial 224×224",
-                        "desc": "Resolusi foto distandardisasi menjadi ukuran input tensor 224×224 piksel untuk menghilangkan variasi skala citra input dari berbagai kamera pengguna.",
+                        "subtitle": "Letterbox 224×224 (Rasio Aspek Terjaga)",
+                        "desc": "Resolusi foto diskalakan proporsional ke dalam kanvas 224×224 piksel dengan padding netral tanpa memotong bagian pisang.",
                         "image": f"bananas/{s1_file}"
                     },
                     {
@@ -369,7 +582,7 @@ def analyze_banana_image(image_path):
                         "step": 3,
                         "title": "Segmentasi Masking Warna Buah",
                         "subtitle": "Isolasi Objek Pisang dari Background",
-                        "desc": "Memisahkan area buah pisang dari latar belakang (lantai/meja/lingkungan) menggunakan rentang spektrum pigmen kuning dan hijau.",
+                        "desc": "Memisahkan area buah pisang secara utuh dari latar belakang menggunakan masker warna dan morfologi OpenCV.",
                         "image": f"bananas/{s3_file}"
                     },
                     {
@@ -401,6 +614,10 @@ def analyze_banana_image(image_path):
             return {
                 "status": "success",
                 "is_banana": True,
+                "is_edge_clipped": is_edge_clipped,
+                "image_warning": image_warning,
+                "preprocessing_info": prep_meta,
+                "geometry_info": geom_info,
                 "cultivar_name": top_pred_cult,
                 "determination_status": determination_status,
                 "official_statement": official_statement,

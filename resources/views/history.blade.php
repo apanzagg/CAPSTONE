@@ -173,11 +173,11 @@
                                 <!-- Thumbnail -->
                                 <td class="py-3.5 px-5 whitespace-nowrap">
                                     @if($item->image_path)
-                                        <a href="{{ route('classification.show', $item) }}" class="block w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-slate-950 hover:scale-105 transition-transform shadow-xs">
-                                            <img src="{{ asset('storage/' . $item->image_path) }}" alt="Sampel" class="w-full h-full object-cover">
+                                        <a href="{{ route('classification.show', $item) }}" class="history-thumb-box banana-square-frame-light block rounded-xl border border-slate-200 hover:scale-105 transition-transform shadow-xs">
+                                            <img src="{{ asset('storage/' . $item->image_path) }}" alt="Sampel" class="w-full h-full object-contain">
                                         </a>
                                     @else
-                                        <div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs">
+                                        <div class="history-thumb-box rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs">
                                             N/A
                                         </div>
                                     @endif

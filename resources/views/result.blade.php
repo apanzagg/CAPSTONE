@@ -42,6 +42,10 @@
     @php
         $isNonBanana = $classification->cultivar_name === 'Bukan Buah Pisang';
         $lab = is_array($classification->cie_lab_data) ? $classification->cie_lab_data : (json_decode($classification->cie_lab_data ?? '[]', true) ?: []);
+        $stages = $pipeline_stages ?? ($lab['pipeline_stages'] ?? []);
+        $info = $cultivar_info ?? ($lab['cultivar_info'] ?? []);
+        $imageWarning = $image_warning ?? ($lab['image_warning'] ?? null);
+        $prepStage = collect($stages)->firstWhere('step', 1);
         $lVal = floatval($lab['L'] ?? 0);
         $aVal = floatval($lab['a'] ?? 0);
         $bVal = floatval($lab['b'] ?? 0);
@@ -59,14 +63,26 @@
         $swatchHex = sprintf("#%02x%02x%02x", $r, $g, $b);
     @endphp
 
+    @if(!empty($imageWarning))
+        <div id="edgeClippingWarning" role="alert" class="rounded-2xl bg-amber-50 border border-amber-300 p-4 shadow-sm flex items-start gap-3 text-amber-950">
+            <svg class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+            </svg>
+            <div class="text-xs sm:text-sm space-y-0.5">
+                <strong class="font-bold text-amber-900 block">Peringatan Framing Gambar</strong>
+                <p>{{ $imageWarning }}</p>
+            </div>
+        </div>
+    @endif
+
     @if($isNonBanana)
         <!-- ================= NON-BANANA DETECTED VIEW ================= -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div class="lg:col-span-5 bg-white rounded-3xl p-6 shadow-sm border border-rose-200 space-y-4">
                 <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">Citra Sampel Diuji</span>
-                <div class="relative rounded-2xl overflow-hidden border border-rose-200 bg-slate-950 aspect-square">
-                    <img src="{{ asset('storage/' . $classification->image_path) }}" alt="Sampel Non-Pisang" class="w-full h-full object-cover">
-                    <div class="absolute inset-0 bg-rose-950/20 flex items-center justify-center">
+                <div class="banana-square-frame-light relative rounded-2xl border border-rose-200 max-w-xs mx-auto">
+                    <img src="{{ asset('storage/' . $classification->image_path) }}" alt="Sampel Non-Pisang" class="w-full h-full object-contain">
+                    <div class="absolute inset-0 bg-rose-950/20 flex items-center justify-center pointer-events-none">
                         <span class="px-4 py-2 rounded-full bg-rose-600 text-white font-bold text-xs uppercase tracking-wider shadow-lg">
                             🚫 Objek Ditolak (Non-Banana)
                         </span>
@@ -131,16 +147,39 @@
 
             <!-- Left: Specimen Photo Card (5 Cols) -->
             <div class="lg:col-span-5 bg-white rounded-3xl p-6 shadow-sm border border-slate-200/80 flex flex-col justify-between space-y-4">
-                <div>
-                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-3">Citra Sampel Diuji</span>
-                    <div class="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-950 aspect-square group">
-                        <img src="{{ asset('storage/' . $classification->image_path) }}" 
-                             alt="Citra Spesimen" 
-                             class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
-                        <div class="absolute bottom-3 left-3 right-3 bg-slate-900/80 backdrop-blur-xs px-3 py-1.5 rounded-xl text-white text-xs flex items-center justify-between">
-                            <span class="text-slate-400">Waktu Uji:</span>
-                            <strong class="font-semibold">{{ $classification->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') ?? 'Baru Saja' }} WIB</strong>
+                <div class="space-y-3">
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">Citra Sampel & Hasil Preprocessing</span>
+
+                    @if($prepStage && !empty($prepStage['image']))
+                        <div class="specimen-thumb-pair">
+                            <div class="space-y-1.5">
+                                <div class="banana-square-frame-light rounded-2xl border border-slate-200">
+                                    <img src="{{ asset('storage/' . $classification->image_path) }}"
+                                         alt="Citra Asli Spesimen"
+                                         class="w-full h-full object-contain">
+                                </div>
+                                <span class="text-[11px] font-semibold text-slate-500 block text-center">Citra Asli</span>
+                            </div>
+                            <div class="space-y-1.5">
+                                <div class="banana-square-frame rounded-2xl border border-slate-200">
+                                    <img src="{{ asset('storage/' . $prepStage['image']) }}"
+                                         alt="Hasil Preprocessing 224×224"
+                                         class="w-full h-full object-contain">
+                                </div>
+                                <span class="text-[11px] font-semibold text-skybrand-700 block text-center">Preprocessing 224×224</span>
+                            </div>
                         </div>
+                    @else
+                        <div class="banana-square-frame-light rounded-2xl border border-slate-200 max-w-xs mx-auto">
+                            <img src="{{ asset('storage/' . $classification->image_path) }}" 
+                                 alt="Citra Spesimen" 
+                                 class="w-full h-full object-contain">
+                        </div>
+                    @endif
+
+                    <div class="bg-slate-50 border border-slate-200/80 px-3 py-2 rounded-xl text-xs flex items-center justify-between text-slate-600">
+                        <span>Waktu Uji:</span>
+                        <strong class="font-semibold text-slate-900">{{ $classification->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i') ?? 'Baru Saja' }} WIB</strong>
                     </div>
                 </div>
 
@@ -272,11 +311,6 @@
 
         </div>
 
-        @php
-            $stages = $pipeline_stages ?? ($lab['pipeline_stages'] ?? []);
-            $info = $cultivar_info ?? ($lab['cultivar_info'] ?? []);
-        @endphp
-
         <!-- ================= 4 TAHAPAN CITRA DIGITAL (PCD) ================= -->
         @if(!empty($stages) && count($stages) > 0)
         <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-6">
@@ -288,7 +322,7 @@
                     <h3 class="text-xl font-extrabold text-slate-900 tracking-tight">
                         Visualisasi 4 Tahapan Pengolahan Citra Digital
                     </h3>
-                    <p class="text-xs text-slate-500">Transformasi matriks citra dari raw image hingga inferensi ResNet-50</p>
+                    <p class="text-xs text-slate-500">Transformasi matriks citra proporsional 224×224 hingga inferensi ResNet-50</p>
                 </div>
                 <span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
                     4 Tahap Selesai
@@ -299,10 +333,10 @@
                 @foreach($stages as $stageItem)
                     <div class="rounded-2xl border border-slate-200/90 bg-slate-50/50 overflow-hidden flex flex-col justify-between hover:shadow-md hover:border-skybrand-400 transition-all group">
                         <div>
-                            <div class="relative aspect-square bg-slate-950 overflow-hidden border-b border-slate-200">
+                            <div class="banana-square-frame relative border-b border-slate-200">
                                 <img src="{{ asset('storage/' . $stageItem['image']) }}" 
                                      alt="{{ $stageItem['title'] }}" 
-                                     class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                                     class="w-full h-full object-contain">
                                 <div class="absolute top-2 left-2 px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur-xs text-white text-[10px] font-bold">
                                     Tahap {{ $stageItem['step'] ?? $loop->iteration }}/4
                                 </div>

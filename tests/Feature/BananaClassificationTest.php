@@ -19,6 +19,12 @@ class BananaClassificationTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Klasifikasi Varietas Pisang');
+        $response->assertSee('Tips Pengambilan Gambar Pisang');
+        $response->assertSee('Gunakan background polos dan pencahayaan cukup agar deteksi serta warna pisang terbaca optimal.');
+        $response->assertSee('uploadPhotoGuide');
+        $response->assertSee('cameraPhotoGuide');
+        $response->assertSee('cameraZoomBar');
+        $response->assertSee('cameraZoomSlider');
     }
 
     public function test_catalog_lists_only_the_five_bananaid_varieties(): void
@@ -121,5 +127,62 @@ class BananaClassificationTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Laporan Hasil Klasifikasi Pisang');
         $response->assertSee('Pisang Kepok');
+    }
+
+    public function test_upload_displays_and_persists_edge_clipping_warning_and_uses_object_contain(): void
+    {
+        Storage::fake('public');
+        $warningMsg = 'Objek pisang terlihat kurang utuh atau terlalu dekat dengan tepi gambar. Silakan ambil ulang gambar dengan memastikan seluruh bagian pisang masuk ke dalam frame.';
+
+        Process::fake([
+            '*' => Process::result(output: json_encode([
+                'status' => 'success',
+                'is_banana' => true,
+                'is_edge_clipped' => true,
+                'image_warning' => $warningMsg,
+                'preprocessing_info' => [
+                    'orig_width' => 384,
+                    'orig_height' => 256,
+                    'resized_width' => 216,
+                    'resized_height' => 144,
+                    'pad_left' => 4,
+                    'pad_top' => 40,
+                ],
+                'cultivar_name' => 'Pisang Ambon',
+                'confidence_score' => 0.88,
+                'top3_cultivars' => [
+                    ['name' => 'Pisang Ambon', 'confidence' => 88.0],
+                    ['name' => 'Pisang Cavendish', 'confidence' => 8.0],
+                    ['name' => 'Pisang Mas', 'confidence' => 4.0],
+                ],
+                'cie_lab' => ['L' => 64.2, 'a' => -4.1, 'b' => 38.5],
+                'recommendation' => 'Pisang Meja Utama',
+                'cultivar_info' => ['kategori' => 'Pisang Meja Utama'],
+                'pipeline_stages' => [
+                    [
+                        'step' => 1,
+                        'title' => 'Praperlakuan Citra (Preprocessing)',
+                        'subtitle' => 'Letterbox 224×224',
+                        'desc' => 'Aspect ratio terjaga',
+                        'image' => 'bananas/test_stage1_prep.jpg',
+                    ],
+                ],
+            ])),
+        ]);
+
+        $response = $this->post(route('classify'), [
+            'image' => UploadedFile::fake()->image('pisang_tepi.jpg', 384, 256),
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertSee($warningMsg);
+        $response->assertSee('object-contain');
+        $response->assertDontSee('object-cover');
+
+        $saved = BananaClassification::firstOrFail();
+        $this->get(route('classification.show', $saved))
+            ->assertStatus(200)
+            ->assertSee($warningMsg)
+            ->assertSee('object-contain');
     }
 }
